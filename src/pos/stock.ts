@@ -253,7 +253,7 @@ export interface LigneStockee extends BasketLine {
 }
 
 /** Pourquoi une ligne ne s'encaisse pas, dans l'ORDRE DU SERVEUR. */
-export type CauseRefusEncaissement = "verrou" | "stock-inconnu" | "rupture";
+export type CauseRefusEncaissement = "verrou" | "indisponible" | "stock-inconnu" | "rupture";
 
 /** Ce qui empêche une ligne d'être encaissée. */
 export interface Rupture {
@@ -273,6 +273,12 @@ export interface OptionsEncaissement {
    * référence peut être vide : on dit alors « un inventaire en cours ».
    */
   verrous?: ReadonlyMap<string, string>;
+  /**
+   * Les articles du panier qui ne sont plus DISPONIBLES dans l'entrepôt de la
+   * caisse (retirés depuis leur mise au panier, ou repris d'un panier rangé).
+   * Le serveur refuserait la vente entière : on le dit avant le ticket.
+   */
+  indisponibles?: ReadonlySet<string>;
 }
 
 /** La phrase du serveur, ramenée à un seul article. */
@@ -281,6 +287,14 @@ export function motifDuVerrou(nomArticle: string, reference: string): string {
   return (
     `${nomArticle} est bloqué par un inventaire en cours${session}. ` +
     `Attendez la fin de l'inventaire pour l'encaisser.`
+  );
+}
+
+/** Un article retiré de l'entrepôt de la caisse : il ne s'y vend plus. */
+export function motifIndisponibleAuComptoir(nomArticle: string): string {
+  return (
+    `${nomArticle} n'est pas disponible dans cet entrepôt : ` +
+    `retirez-le du panier pour encaisser.`
   );
 }
 
@@ -318,6 +332,8 @@ const stockInconnu = (p: StockedProductLike): boolean =>
  * │ encaisser au-delà de son disponible.                                     │
  * └──────────────────────────────────────────────────────────────────────────┘
  *
+ * ⚠ ORDRE : VERROU, PUIS ASSORTIMENT, PUIS STOCK.
+ *
  * ⚠ LE VERROU PASSE AVANT LE STOCK, comme chez le serveur, qui refuse les
  * produits bloqués avant de regarder les quantités : dire « stock
  * insuffisant » sur un article sous inventaire enverrait chercher au dépôt une
@@ -344,6 +360,14 @@ export function lignesEnRupture(
     const reference = options.verrous?.get(ligne.product.id);
     if (reference !== undefined) {
       ruptures.push({ ...base, cause: "verrou", raison: motifDuVerrou(name, reference) });
+      return;
+    }
+
+    // ⚠ PUIS L'ASSORTIMENT, AVANT LE STOCK : « stock insuffisant » sur un
+    // article qui ne se vend plus ici enverrait chercher une marchandise que
+    // l'entrepôt n'a pas le droit de vendre.
+    if (options.indisponibles?.has(ligne.product.id)) {
+      ruptures.push({ ...base, cause: "indisponible", raison: motifIndisponibleAuComptoir(name) });
       return;
     }
 

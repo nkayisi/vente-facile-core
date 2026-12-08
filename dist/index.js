@@ -41,7 +41,7 @@ import {
   splitPackaged,
   toBaseQuantity,
   weekdayLong
-} from "./chunk-AZRPTSJ6.js";
+} from "./chunk-FBVQSUJN.js";
 import {
   SUPPORTED_CURRENCIES,
   getCurrencyByCode,
@@ -473,7 +473,54 @@ function natureAEnvoyer(avant, apres) {
   const b = lireNature(apres);
   return b !== null && b !== a ? b : void 0;
 }
+
+// src/assortiment.ts
+var PERMISSION_GERER_ASSORTIMENT = "products.manage_availability";
+var PAS_DISPONIBLE_ICI = "Cet article n'est pas disponible dans cet entrep\xF4t.";
+var AUCUN_ENTREPOT_CHOISI = "Choisissez au moins un entrep\xF4t.";
+function peutGererAssortiment(permissions) {
+  if (!permissions) return false;
+  for (const p of permissions) if (p === PERMISSION_GERER_ASSORTIMENT) return true;
+  return false;
+}
+function entrepotsGerables(m, tous) {
+  return entrepotsActionnables(m, tous);
+}
+function cochesInitiales(gerables, contexte) {
+  if (contexte && gerables.some((e) => e.id === contexte)) return [contexte];
+  if (gerables.length === 1) return [gerables[0].id];
+  return [];
+}
+function toutCoche(gerables, coches) {
+  if (gerables.length === 0) return false;
+  const pris = new Set(coches);
+  return gerables.every((e) => pris.has(e.id));
+}
+function basculerTout(gerables, coches) {
+  return toutCoche(gerables, coches) ? [] : gerables.map((e) => e.id);
+}
+function basculerEntrepot(gerables, coches, id) {
+  const pris = new Set(coches);
+  if (pris.has(id)) pris.delete(id);
+  else pris.add(id);
+  return gerables.filter((e) => pris.has(e.id)).map((e) => e.id);
+}
+function libelleToutSelectionner(gerables, coches) {
+  return toutCoche(gerables, coches) ? "Tout d\xE9s\xE9lectionner" : "Tout s\xE9lectionner";
+}
+function peutGererIci(m, permissions, entrepot) {
+  if (!m || !entrepot || !peutGererAssortiment(permissions)) return false;
+  return entrepotsActionnables(m, [entrepot]).length === 1;
+}
+function proposerCreation(resultat) {
+  return resultat.trouves === 0 && (resultat.ailleurs ?? 0) === 0;
+}
+function motifIndisponible(nomArticle, nomEntrepot) {
+  const lieu = nomEntrepot ? `l'entrep\xF4t \xAB ${nomEntrepot} \xBB` : "cet entrep\xF4t";
+  return `\xAB ${nomArticle} \xBB n'est pas disponible dans ${lieu}.`;
+}
 export {
+  AUCUN_ENTREPOT_CHOISI,
   CHOIX_JOURNEE_VIDE,
   CHOIX_TOUS,
   DEFAULT_COUNTRY,
@@ -488,6 +535,8 @@ export {
   NATURES_DEPENSE,
   NATURE_CHARGE,
   NNBSP,
+  PAS_DISPONIBLE_ICI,
+  PERMISSION_GERER_ASSORTIMENT,
   PERMISSION_VOIR_TOUT,
   PORTEE_MOI,
   QUANTITY_DECIMALS,
@@ -502,6 +551,8 @@ export {
   afficheFiltresPerimetre,
   availableBase,
   availableSplit,
+  basculerEntrepot,
+  basculerTout,
   blendedUnitCost,
   canManageRole,
   caseConsulterTousUtile,
@@ -509,6 +560,7 @@ export {
   casseDeTitre,
   champsDeLaJournee,
   choixEntrepotRecevable,
+  cochesInitiales,
   computeMargin,
   convertirSaisie,
   createCurrencyTable,
@@ -519,6 +571,7 @@ export {
   dueDateLabel,
   effetDeLaNature,
   entrepotsActionnables,
+  entrepotsGerables,
   entrepotsLisibles,
   estBorneParAuteur,
   estUneCharge,
@@ -556,6 +609,7 @@ export {
   libelleDefautUtilisateur,
   libelleEntrepotVide,
   libelleNature,
+  libelleToutSelectionner,
   libelleUtilisateurVide,
   lireNature,
   lireNombre,
@@ -564,10 +618,13 @@ export {
   monthLong,
   monthShort,
   montrerConversion,
+  motifIndisponible,
   natureAEnvoyer,
   packageEquivalent,
   parametresDeLaJournee,
   parametresDuChoix,
+  peutGererAssortiment,
+  peutGererIci,
   pluralizeUnit,
   porteeDeLaJournee,
   pos_exports as pos,
@@ -575,6 +632,7 @@ export {
   proposeTousLesEntrepots,
   proposeTousLesUtilisateurs,
   proposeTouteLEquipe,
+  proposerCreation,
   r2,
   receipt_exports as receipt,
   remainingChannels,
@@ -583,6 +641,7 @@ export {
   setDefaultCurrency,
   splitPackaged,
   toBaseQuantity,
+  toutCoche,
   verrouEntrepot,
   verrouUtilisateur,
   weekdayLong

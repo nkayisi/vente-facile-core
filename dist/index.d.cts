@@ -1,4 +1,4 @@
-export { C as ChannelAvailability, a as CurrencyFallback, b as CurrencyInfo, c as CurrencyTable, M as MAX_QUANTITY, d as MIN_QUANTITY, e as MONEY_EPS, f as MoneyHelpers, O as OrganizationCurrency, g as OrganizationCurrencyLike, P as PackagedProductLike, h as Packaging, Q as QUANTITY_DECIMALS, i as QUANTITY_INTEGER_DIGITS, S as StockCounters, j as availableBase, k as availableSplit, l as createCurrencyTable, m as createMoneyHelpers, n as formatPackaged, o as formatPackagedDifference, p as formatPackagedSplit, q as formatQuantity, r as formatUnitQuantity, s as getPackaging, t as pos, u as r2, v as remainingChannels, w as roundQuantity, x as splitPackaged, y as toBaseQuantity } from './index-DpNPyo57.cjs';
+export { C as ChannelAvailability, a as CurrencyFallback, b as CurrencyInfo, c as CurrencyTable, M as MAX_QUANTITY, d as MIN_QUANTITY, e as MONEY_EPS, f as MoneyHelpers, O as OrganizationCurrency, g as OrganizationCurrencyLike, P as PackagedProductLike, h as Packaging, Q as QUANTITY_DECIMALS, i as QUANTITY_INTEGER_DIGITS, S as StockCounters, j as availableBase, k as availableSplit, l as createCurrencyTable, m as createMoneyHelpers, n as formatPackaged, o as formatPackagedDifference, p as formatPackagedSplit, q as formatQuantity, r as formatUnitQuantity, s as getPackaging, t as pos, u as r2, v as remainingChannels, w as roundQuantity, x as splitPackaged, y as toBaseQuantity } from './index-BXKmEbB1.cjs';
 export { i as receipt } from './index-tCdb6whH.cjs';
 
 /**
@@ -840,4 +840,89 @@ declare function effetDeLaNature(nature: NatureDepense | null | undefined): stri
  */
 declare function natureAEnvoyer(avant: NatureDepense | null | undefined, apres: NatureDepense | null | undefined): NatureDepense | undefined;
 
-export { CHOIX_JOURNEE_VIDE, CHOIX_TOUS, type ChampsJournee, type ChoixJournee, type Conversion, type CountryOption, type CurrencyOption, DEFAULT_COUNTRY, type DefautPerimetre, type EntrepotDuMembre, LIBELLES_CASES_PERIMETRE, LIBELLES_VERROU_PERIMETRE, LIBELLE_TOUS_ENTREPOTS, LIBELLE_TOUS_UTILISATEURS, LIBELLE_TOUTE_L_EQUIPE, type LectureNombre, type ManageableRole, type Margin, type MembrePerimetre, type MotifRefus, type MotifVerrouPerimetre, NATURES_DEPENSE, NATURE_CHARGE, NNBSP, type NatureDepense, type NaturePerimetre, PERMISSION_VOIR_TOUT, PORTEE_MOI, type PorteeJournee, ROLE_HIERARCHY, ROLE_LABELS, type Role, SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, type UserPermissions, afficheFiltreEntrepot, afficheFiltreUtilisateur, afficheFiltresDeLaJournee, afficheFiltresPerimetre, blendedUnitCost, canManageRole, caseConsulterTousUtile, caseVoirToutUtile, casseDeTitre, champsDeLaJournee, choixEntrepotRecevable, computeMargin, convertirSaisie, daysLate, defaultCountryForCurrency, defautDuPerimetre, dueDateLabel, effetDeLaNature, entrepotsActionnables, entrepotsLisibles, estBorneParAuteur, estUneCharge, formatDate, formatDateFr, formatDateTime, formatDateTimeFr, formatDecimal, formatFixedFr, formatNumber, formatNumberFr, formatPercent, formatPrice, formatPriceValue, formatTimeFr, getCountryByValue, getCurrencyByCode, getCurrencyName, getCurrencySymbol, getDefaultCurrency, hasAllPermissions, hasAnyPermission, hasPermission, isAtLeastRole, isOverdue, isRole, libelleDeLaPortee, libelleDefautEntrepot, libelleDefautUtilisateur, libelleEntrepotVide, libelleNature, libelleUtilisateurVide, lireNature, lireNombre, litTousLesEntrepots, membreDepuisPermissions, monthLong, monthShort, montrerConversion, natureAEnvoyer, packageEquivalent, parametresDeLaJournee, parametresDuChoix, pluralizeUnit, porteeDeLaJournee, proposeSoiMeme, proposeTousLesEntrepots, proposeTousLesUtilisateurs, proposeTouteLEquipe, retailEquivalent, setDefaultCurrency, verrouEntrepot, verrouUtilisateur, weekdayLong };
+/**
+ * L'assortiment d'un entrepôt : où un article est DISPONIBLE.
+ *
+ * ┌──────────────────────────────────────────────────────────────────────────┐
+ * │ UN ARTICLE N'EST DISPONIBLE QUE LÀ OÙ ON L'A RENDU DISPONIBLE.          │
+ * │                                                                          │
+ * │ Avec ou sans stock. Toute liste d'articles est celle d'un entrepôt, et  │
+ * │ un article absent de l'entrepôt de la caisse ne s'y vend pas. C'est la  │
+ * │ règle du serveur (`apps/inventory/assortiment.py`) ; ce module porte ce │
+ * │ que les deux surfaces doivent dire et cocher À L'IDENTIQUE : les        │
+ * │ entrepôts proposés, ceux cochés au départ, « Tout sélectionner », et    │
+ * │ les phrases des refus.                                                   │
+ * └──────────────────────────────────────────────────────────────────────────┘
+ *
+ * ⚠ CRÉER UN ARTICLE N'EXIGE PAS LE DROIT DE GÉRER L'ASSORTIMENT. Qui crée un
+ * article le place dans ses entrepôts d'action (au moins un) : sans cela, il
+ * créerait un article qui n'apparaît sur aucun de ses écrans. Le droit
+ * `products.manage_availability` ouvre les gestes QUI SUIVENT : rendre
+ * disponible ailleurs, retirer, copier un assortiment.
+ */
+
+/** Le droit de gérer l'assortiment, borné aux entrepôts d'action du membre. */
+declare const PERMISSION_GERER_ASSORTIMENT = "products.manage_availability";
+/** La phrase du comptoir pour un article qui existe ailleurs. Jamais de bouton à côté. */
+declare const PAS_DISPONIBLE_ICI = "Cet article n'est pas disponible dans cet entrep\u00F4t.";
+/** Le refus d'un formulaire qui ne coche aucun entrepôt. */
+declare const AUCUN_ENTREPOT_CHOISI = "Choisissez au moins un entrep\u00F4t.";
+/** Le membre a-t-il le droit de gérer l'assortiment ? */
+declare function peutGererAssortiment(permissions: Iterable<string> | null | undefined): boolean;
+/**
+ * Les entrepôts où le membre peut placer un article : ses entrepôts d'ACTION,
+ * actifs (tous les actifs pour le propriétaire). C'est la liste du champ
+ * « Entrepôts » d'une création et celle que « Tout sélectionner » coche.
+ */
+declare function entrepotsGerables<T extends EntrepotDuMembre>(m: MembrePerimetre, tous: readonly T[]): T[];
+/**
+ * Les entrepôts cochés à l'ouverture du formulaire.
+ *
+ * - RIEN par défaut : un article ne se place pas d'office partout ;
+ * - l'entrepôt du CONTEXTE (une caisse, une feuille d'appro…) s'il est gérable ;
+ * - le seul entrepôt gérable, s'il n'y en a qu'un : un choix unique n'est pas un
+ *   choix.
+ */
+declare function cochesInitiales(gerables: readonly {
+    id: string;
+}[], contexte?: string | null): string[];
+/** Tous les gérables sont-ils cochés ? Faux sur une liste vide. */
+declare function toutCoche(gerables: readonly {
+    id: string;
+}[], coches: readonly string[]): boolean;
+/** « Tout sélectionner » : coche tout, ou décoche tout si tout l'était déjà. */
+declare function basculerTout(gerables: readonly {
+    id: string;
+}[], coches: readonly string[]): string[];
+/** Coche ou décoche un entrepôt, dans l'ordre de la liste. */
+declare function basculerEntrepot(gerables: readonly {
+    id: string;
+}[], coches: readonly string[], id: string): string[];
+/** Le libellé de la case « Tout sélectionner », qui dit ce qu'elle fera. */
+declare function libelleToutSelectionner(gerables: readonly {
+    id: string;
+}[], coches: readonly string[]): string;
+/**
+ * Le membre peut-il rendre un article disponible DANS CET entrepôt ?
+ *
+ * Le droit, et un entrepôt d'action actif. Le bouton « Rendre disponible ici »
+ * ne s'affiche qu'à cette condition, et JAMAIS au comptoir.
+ */
+declare function peutGererIci(m: MembrePerimetre | null | undefined, permissions: Iterable<string> | null | undefined, entrepot: {
+    id: string;
+    is_active?: boolean;
+} | null | undefined): boolean;
+/**
+ * Proposer de créer l'article cherché ? Seulement si RIEN ne correspond, ni ici
+ * ni ailleurs : un article qui existe ailleurs se rend disponible, il ne se
+ * recrée pas (un doublon partage son code-barres, et ses ventes se perdent
+ * entre deux fiches).
+ */
+declare function proposerCreation(resultat: {
+    trouves: number;
+    ailleurs?: number | null;
+}): boolean;
+/** La phrase d'un article non disponible dans un entrepôt nommé. */
+declare function motifIndisponible(nomArticle: string, nomEntrepot?: string | null): string;
+
+export { AUCUN_ENTREPOT_CHOISI, CHOIX_JOURNEE_VIDE, CHOIX_TOUS, type ChampsJournee, type ChoixJournee, type Conversion, type CountryOption, type CurrencyOption, DEFAULT_COUNTRY, type DefautPerimetre, type EntrepotDuMembre, LIBELLES_CASES_PERIMETRE, LIBELLES_VERROU_PERIMETRE, LIBELLE_TOUS_ENTREPOTS, LIBELLE_TOUS_UTILISATEURS, LIBELLE_TOUTE_L_EQUIPE, type LectureNombre, type ManageableRole, type Margin, type MembrePerimetre, type MotifRefus, type MotifVerrouPerimetre, NATURES_DEPENSE, NATURE_CHARGE, NNBSP, type NatureDepense, type NaturePerimetre, PAS_DISPONIBLE_ICI, PERMISSION_GERER_ASSORTIMENT, PERMISSION_VOIR_TOUT, PORTEE_MOI, type PorteeJournee, ROLE_HIERARCHY, ROLE_LABELS, type Role, SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, type UserPermissions, afficheFiltreEntrepot, afficheFiltreUtilisateur, afficheFiltresDeLaJournee, afficheFiltresPerimetre, basculerEntrepot, basculerTout, blendedUnitCost, canManageRole, caseConsulterTousUtile, caseVoirToutUtile, casseDeTitre, champsDeLaJournee, choixEntrepotRecevable, cochesInitiales, computeMargin, convertirSaisie, daysLate, defaultCountryForCurrency, defautDuPerimetre, dueDateLabel, effetDeLaNature, entrepotsActionnables, entrepotsGerables, entrepotsLisibles, estBorneParAuteur, estUneCharge, formatDate, formatDateFr, formatDateTime, formatDateTimeFr, formatDecimal, formatFixedFr, formatNumber, formatNumberFr, formatPercent, formatPrice, formatPriceValue, formatTimeFr, getCountryByValue, getCurrencyByCode, getCurrencyName, getCurrencySymbol, getDefaultCurrency, hasAllPermissions, hasAnyPermission, hasPermission, isAtLeastRole, isOverdue, isRole, libelleDeLaPortee, libelleDefautEntrepot, libelleDefautUtilisateur, libelleEntrepotVide, libelleNature, libelleToutSelectionner, libelleUtilisateurVide, lireNature, lireNombre, litTousLesEntrepots, membreDepuisPermissions, monthLong, monthShort, montrerConversion, motifIndisponible, natureAEnvoyer, packageEquivalent, parametresDeLaJournee, parametresDuChoix, peutGererAssortiment, peutGererIci, pluralizeUnit, porteeDeLaJournee, proposeSoiMeme, proposeTousLesEntrepots, proposeTousLesUtilisateurs, proposeTouteLEquipe, proposerCreation, retailEquivalent, setDefaultCurrency, toutCoche, verrouEntrepot, verrouUtilisateur, weekdayLong };

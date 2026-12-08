@@ -61,6 +61,7 @@ __export(pos_exports, {
   montantApresBasculeDevise: () => montantApresBasculeDevise,
   montantExigible: () => montantExigible,
   motifDuVerrou: () => motifDuVerrou,
+  motifIndisponibleAuComptoir: () => motifIndisponibleAuComptoir,
   motifStockInconnu: () => motifStockInconnu,
   motifsEncaissement: () => motifsEncaissement,
   packagingFactorOf: () => packagingFactorOf,
@@ -616,6 +617,9 @@ function motifDuVerrou(nomArticle, reference) {
   const session = reference ? ` (${reference})` : "";
   return `${nomArticle} est bloqu\xE9 par un inventaire en cours${session}. Attendez la fin de l'inventaire pour l'encaisser.`;
 }
+function motifIndisponibleAuComptoir(nomArticle) {
+  return `${nomArticle} n'est pas disponible dans cet entrep\xF4t : retirez-le du panier pour encaisser.`;
+}
 function motifStockInconnu(nomArticle) {
   return `Aucun stock de ${nomArticle} dans cet entrep\xF4t : enregistrez une entr\xE9e de stock avant de l'encaisser.`;
 }
@@ -629,6 +633,10 @@ function lignesEnRupture(lines, options = {}) {
     const reference = options.verrous?.get(ligne.product.id);
     if (reference !== void 0) {
       ruptures.push({ ...base, cause: "verrou", raison: motifDuVerrou(name, reference) });
+      return;
+    }
+    if (options.indisponibles?.has(ligne.product.id)) {
+      ruptures.push({ ...base, cause: "indisponible", raison: motifIndisponibleAuComptoir(name) });
       return;
     }
     const autres = lines.filter((_, i) => i !== index);
@@ -965,6 +973,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   montantApresBasculeDevise,
   montantExigible,
   motifDuVerrou,
+  motifIndisponibleAuComptoir,
   motifStockInconnu,
   motifsEncaissement,
   packagingFactorOf,

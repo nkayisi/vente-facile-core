@@ -20,6 +20,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/index.ts
 var index_exports = {};
 __export(index_exports, {
+  AUCUN_ENTREPOT_CHOISI: () => AUCUN_ENTREPOT_CHOISI,
   CHOIX_JOURNEE_VIDE: () => CHOIX_JOURNEE_VIDE,
   CHOIX_TOUS: () => CHOIX_TOUS,
   DEFAULT_COUNTRY: () => DEFAULT_COUNTRY,
@@ -34,6 +35,8 @@ __export(index_exports, {
   NATURES_DEPENSE: () => NATURES_DEPENSE,
   NATURE_CHARGE: () => NATURE_CHARGE,
   NNBSP: () => NNBSP,
+  PAS_DISPONIBLE_ICI: () => PAS_DISPONIBLE_ICI,
+  PERMISSION_GERER_ASSORTIMENT: () => PERMISSION_GERER_ASSORTIMENT,
   PERMISSION_VOIR_TOUT: () => PERMISSION_VOIR_TOUT,
   PORTEE_MOI: () => PORTEE_MOI,
   QUANTITY_DECIMALS: () => QUANTITY_DECIMALS,
@@ -48,6 +51,8 @@ __export(index_exports, {
   afficheFiltresPerimetre: () => afficheFiltresPerimetre,
   availableBase: () => availableBase,
   availableSplit: () => availableSplit,
+  basculerEntrepot: () => basculerEntrepot,
+  basculerTout: () => basculerTout,
   blendedUnitCost: () => blendedUnitCost,
   canManageRole: () => canManageRole,
   caseConsulterTousUtile: () => caseConsulterTousUtile,
@@ -55,6 +60,7 @@ __export(index_exports, {
   casseDeTitre: () => casseDeTitre,
   champsDeLaJournee: () => champsDeLaJournee,
   choixEntrepotRecevable: () => choixEntrepotRecevable,
+  cochesInitiales: () => cochesInitiales,
   computeMargin: () => computeMargin,
   convertirSaisie: () => convertirSaisie,
   createCurrencyTable: () => createCurrencyTable,
@@ -65,6 +71,7 @@ __export(index_exports, {
   dueDateLabel: () => dueDateLabel,
   effetDeLaNature: () => effetDeLaNature,
   entrepotsActionnables: () => entrepotsActionnables,
+  entrepotsGerables: () => entrepotsGerables,
   entrepotsLisibles: () => entrepotsLisibles,
   estBorneParAuteur: () => estBorneParAuteur,
   estUneCharge: () => estUneCharge,
@@ -102,6 +109,7 @@ __export(index_exports, {
   libelleDefautUtilisateur: () => libelleDefautUtilisateur,
   libelleEntrepotVide: () => libelleEntrepotVide,
   libelleNature: () => libelleNature,
+  libelleToutSelectionner: () => libelleToutSelectionner,
   libelleUtilisateurVide: () => libelleUtilisateurVide,
   lireNature: () => lireNature,
   lireNombre: () => lireNombre,
@@ -110,10 +118,13 @@ __export(index_exports, {
   monthLong: () => monthLong,
   monthShort: () => monthShort,
   montrerConversion: () => montrerConversion,
+  motifIndisponible: () => motifIndisponible,
   natureAEnvoyer: () => natureAEnvoyer,
   packageEquivalent: () => packageEquivalent,
   parametresDeLaJournee: () => parametresDeLaJournee,
   parametresDuChoix: () => parametresDuChoix,
+  peutGererAssortiment: () => peutGererAssortiment,
+  peutGererIci: () => peutGererIci,
   pluralizeUnit: () => pluralizeUnit,
   porteeDeLaJournee: () => porteeDeLaJournee,
   pos: () => pos_exports,
@@ -121,6 +132,7 @@ __export(index_exports, {
   proposeTousLesEntrepots: () => proposeTousLesEntrepots,
   proposeTousLesUtilisateurs: () => proposeTousLesUtilisateurs,
   proposeTouteLEquipe: () => proposeTouteLEquipe,
+  proposerCreation: () => proposerCreation,
   r2: () => r2,
   receipt: () => receipt_exports,
   remainingChannels: () => remainingChannels,
@@ -129,6 +141,7 @@ __export(index_exports, {
   setDefaultCurrency: () => setDefaultCurrency,
   splitPackaged: () => splitPackaged,
   toBaseQuantity: () => toBaseQuantity,
+  toutCoche: () => toutCoche,
   verrouEntrepot: () => verrouEntrepot,
   verrouUtilisateur: () => verrouUtilisateur,
   weekdayLong: () => weekdayLong
@@ -963,6 +976,52 @@ function natureAEnvoyer(avant, apres) {
   return b !== null && b !== a ? b : void 0;
 }
 
+// src/assortiment.ts
+var PERMISSION_GERER_ASSORTIMENT = "products.manage_availability";
+var PAS_DISPONIBLE_ICI = "Cet article n'est pas disponible dans cet entrep\xF4t.";
+var AUCUN_ENTREPOT_CHOISI = "Choisissez au moins un entrep\xF4t.";
+function peutGererAssortiment(permissions) {
+  if (!permissions) return false;
+  for (const p of permissions) if (p === PERMISSION_GERER_ASSORTIMENT) return true;
+  return false;
+}
+function entrepotsGerables(m, tous) {
+  return entrepotsActionnables(m, tous);
+}
+function cochesInitiales(gerables, contexte) {
+  if (contexte && gerables.some((e) => e.id === contexte)) return [contexte];
+  if (gerables.length === 1) return [gerables[0].id];
+  return [];
+}
+function toutCoche(gerables, coches) {
+  if (gerables.length === 0) return false;
+  const pris = new Set(coches);
+  return gerables.every((e) => pris.has(e.id));
+}
+function basculerTout(gerables, coches) {
+  return toutCoche(gerables, coches) ? [] : gerables.map((e) => e.id);
+}
+function basculerEntrepot(gerables, coches, id) {
+  const pris = new Set(coches);
+  if (pris.has(id)) pris.delete(id);
+  else pris.add(id);
+  return gerables.filter((e) => pris.has(e.id)).map((e) => e.id);
+}
+function libelleToutSelectionner(gerables, coches) {
+  return toutCoche(gerables, coches) ? "Tout d\xE9s\xE9lectionner" : "Tout s\xE9lectionner";
+}
+function peutGererIci(m, permissions, entrepot) {
+  if (!m || !entrepot || !peutGererAssortiment(permissions)) return false;
+  return entrepotsActionnables(m, [entrepot]).length === 1;
+}
+function proposerCreation(resultat) {
+  return resultat.trouves === 0 && (resultat.ailleurs ?? 0) === 0;
+}
+function motifIndisponible(nomArticle, nomEntrepot) {
+  const lieu = nomEntrepot ? `l'entrep\xF4t \xAB ${nomEntrepot} \xBB` : "cet entrep\xF4t";
+  return `\xAB ${nomArticle} \xBB n'est pas disponible dans ${lieu}.`;
+}
+
 // src/receipt/index.ts
 var receipt_exports = {};
 __export(receipt_exports, {
@@ -1792,6 +1851,7 @@ __export(pos_exports, {
   montantApresBasculeDevise: () => montantApresBasculeDevise,
   montantExigible: () => montantExigible,
   motifDuVerrou: () => motifDuVerrou,
+  motifIndisponibleAuComptoir: () => motifIndisponibleAuComptoir,
   motifStockInconnu: () => motifStockInconnu,
   motifsEncaissement: () => motifsEncaissement,
   packagingFactorOf: () => packagingFactorOf,
@@ -2188,6 +2248,9 @@ function motifDuVerrou(nomArticle, reference) {
   const session = reference ? ` (${reference})` : "";
   return `${nomArticle} est bloqu\xE9 par un inventaire en cours${session}. Attendez la fin de l'inventaire pour l'encaisser.`;
 }
+function motifIndisponibleAuComptoir(nomArticle) {
+  return `${nomArticle} n'est pas disponible dans cet entrep\xF4t : retirez-le du panier pour encaisser.`;
+}
 function motifStockInconnu(nomArticle) {
   return `Aucun stock de ${nomArticle} dans cet entrep\xF4t : enregistrez une entr\xE9e de stock avant de l'encaisser.`;
 }
@@ -2201,6 +2264,10 @@ function lignesEnRupture(lines2, options = {}) {
     const reference = options.verrous?.get(ligne.product.id);
     if (reference !== void 0) {
       ruptures.push({ ...base, cause: "verrou", raison: motifDuVerrou(name, reference) });
+      return;
+    }
+    if (options.indisponibles?.has(ligne.product.id)) {
+      ruptures.push({ ...base, cause: "indisponible", raison: motifIndisponibleAuComptoir(name) });
       return;
     }
     const autres = lines2.filter((_, i) => i !== index);
@@ -2474,6 +2541,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  AUCUN_ENTREPOT_CHOISI,
   CHOIX_JOURNEE_VIDE,
   CHOIX_TOUS,
   DEFAULT_COUNTRY,
@@ -2488,6 +2556,8 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   NATURES_DEPENSE,
   NATURE_CHARGE,
   NNBSP,
+  PAS_DISPONIBLE_ICI,
+  PERMISSION_GERER_ASSORTIMENT,
   PERMISSION_VOIR_TOUT,
   PORTEE_MOI,
   QUANTITY_DECIMALS,
@@ -2502,6 +2572,8 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   afficheFiltresPerimetre,
   availableBase,
   availableSplit,
+  basculerEntrepot,
+  basculerTout,
   blendedUnitCost,
   canManageRole,
   caseConsulterTousUtile,
@@ -2509,6 +2581,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   casseDeTitre,
   champsDeLaJournee,
   choixEntrepotRecevable,
+  cochesInitiales,
   computeMargin,
   convertirSaisie,
   createCurrencyTable,
@@ -2519,6 +2592,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   dueDateLabel,
   effetDeLaNature,
   entrepotsActionnables,
+  entrepotsGerables,
   entrepotsLisibles,
   estBorneParAuteur,
   estUneCharge,
@@ -2556,6 +2630,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   libelleDefautUtilisateur,
   libelleEntrepotVide,
   libelleNature,
+  libelleToutSelectionner,
   libelleUtilisateurVide,
   lireNature,
   lireNombre,
@@ -2564,10 +2639,13 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   monthLong,
   monthShort,
   montrerConversion,
+  motifIndisponible,
   natureAEnvoyer,
   packageEquivalent,
   parametresDeLaJournee,
   parametresDuChoix,
+  peutGererAssortiment,
+  peutGererIci,
   pluralizeUnit,
   porteeDeLaJournee,
   pos,
@@ -2575,6 +2653,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   proposeTousLesEntrepots,
   proposeTousLesUtilisateurs,
   proposeTouteLEquipe,
+  proposerCreation,
   r2,
   receipt,
   remainingChannels,
@@ -2583,6 +2662,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   setDefaultCurrency,
   splitPackaged,
   toBaseQuantity,
+  toutCoche,
   verrouEntrepot,
   verrouUtilisateur,
   weekdayLong
