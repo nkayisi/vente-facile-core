@@ -31,6 +31,8 @@ __export(index_exports, {
   MAX_QUANTITY: () => MAX_QUANTITY,
   MIN_QUANTITY: () => MIN_QUANTITY,
   MONEY_EPS: () => MONEY_EPS,
+  NATURES_DEPENSE: () => NATURES_DEPENSE,
+  NATURE_CHARGE: () => NATURE_CHARGE,
   NNBSP: () => NNBSP,
   PERMISSION_VOIR_TOUT: () => PERMISSION_VOIR_TOUT,
   PORTEE_MOI: () => PORTEE_MOI,
@@ -61,9 +63,11 @@ __export(index_exports, {
   defaultCountryForCurrency: () => defaultCountryForCurrency,
   defautDuPerimetre: () => defautDuPerimetre,
   dueDateLabel: () => dueDateLabel,
+  effetDeLaNature: () => effetDeLaNature,
   entrepotsActionnables: () => entrepotsActionnables,
   entrepotsLisibles: () => entrepotsLisibles,
   estBorneParAuteur: () => estBorneParAuteur,
+  estUneCharge: () => estUneCharge,
   formatDate: () => formatDate,
   formatDateFr: () => formatDateFr,
   formatDateTime: () => formatDateTime,
@@ -97,13 +101,16 @@ __export(index_exports, {
   libelleDefautEntrepot: () => libelleDefautEntrepot,
   libelleDefautUtilisateur: () => libelleDefautUtilisateur,
   libelleEntrepotVide: () => libelleEntrepotVide,
+  libelleNature: () => libelleNature,
   libelleUtilisateurVide: () => libelleUtilisateurVide,
+  lireNature: () => lireNature,
   lireNombre: () => lireNombre,
   litTousLesEntrepots: () => litTousLesEntrepots,
   membreDepuisPermissions: () => membreDepuisPermissions,
   monthLong: () => monthLong,
   monthShort: () => monthShort,
   montrerConversion: () => montrerConversion,
+  natureAEnvoyer: () => natureAEnvoyer,
   packageEquivalent: () => packageEquivalent,
   parametresDeLaJournee: () => parametresDeLaJournee,
   parametresDuChoix: () => parametresDuChoix,
@@ -911,6 +918,49 @@ function libelleDeLaPortee(p, noms) {
       return ou ? `${ou} \xB7 toute l'\xE9quipe` : "Toute l'\xE9quipe de mes entrep\xF4ts";
     }
   }
+}
+
+// src/natures-depense.ts
+var NATURE_CHARGE = "charge";
+var NATURES_DEPENSE = [
+  {
+    valeur: "charge",
+    libelle: "Charge",
+    effet: "D\xE9duite du b\xE9n\xE9fice net le jour o\xF9 elle est pay\xE9e."
+  },
+  {
+    valeur: "goods_purchase",
+    libelle: "Achat de marchandises",
+    effet: "Ne r\xE9duit pas le b\xE9n\xE9fice : le co\xFBt de la marchandise est compt\xE9 quand elle se vend."
+  },
+  {
+    valeur: "owner_withdrawal",
+    libelle: "Retrait du propri\xE9taire",
+    effet: "L'argent sort de la caisse, mais ce n'est pas une perte de la boutique : le b\xE9n\xE9fice ne bouge pas."
+  },
+  {
+    valeur: "equipment",
+    libelle: "\xC9quipement",
+    effet: "Un investissement : il ne r\xE9duit pas le b\xE9n\xE9fice du mois."
+  }
+];
+var PAR_VALEUR = new Map(NATURES_DEPENSE.map((n) => [n.valeur, n]));
+function lireNature(valeur) {
+  return typeof valeur === "string" && PAR_VALEUR.has(valeur) ? valeur : null;
+}
+function estUneCharge(nature) {
+  return (lireNature(nature) ?? NATURE_CHARGE) === NATURE_CHARGE;
+}
+function libelleNature(nature) {
+  return PAR_VALEUR.get(lireNature(nature) ?? NATURE_CHARGE).libelle;
+}
+function effetDeLaNature(nature) {
+  return PAR_VALEUR.get(lireNature(nature) ?? NATURE_CHARGE).effet;
+}
+function natureAEnvoyer(avant, apres) {
+  const a = lireNature(avant) ?? NATURE_CHARGE;
+  const b = lireNature(apres);
+  return b !== null && b !== a ? b : void 0;
 }
 
 // src/receipt/index.ts
@@ -2435,6 +2485,8 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   MAX_QUANTITY,
   MIN_QUANTITY,
   MONEY_EPS,
+  NATURES_DEPENSE,
+  NATURE_CHARGE,
   NNBSP,
   PERMISSION_VOIR_TOUT,
   PORTEE_MOI,
@@ -2465,9 +2517,11 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   defaultCountryForCurrency,
   defautDuPerimetre,
   dueDateLabel,
+  effetDeLaNature,
   entrepotsActionnables,
   entrepotsLisibles,
   estBorneParAuteur,
+  estUneCharge,
   formatDate,
   formatDateFr,
   formatDateTime,
@@ -2501,13 +2555,16 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   libelleDefautEntrepot,
   libelleDefautUtilisateur,
   libelleEntrepotVide,
+  libelleNature,
   libelleUtilisateurVide,
+  lireNature,
   lireNombre,
   litTousLesEntrepots,
   membreDepuisPermissions,
   monthLong,
   monthShort,
   montrerConversion,
+  natureAEnvoyer,
   packageEquivalent,
   parametresDeLaJournee,
   parametresDuChoix,

@@ -796,4 +796,48 @@ declare function libelleDeLaPortee(p: PorteeJournee, noms: {
     utilisateur: (id: string) => string | undefined;
 }): string;
 
-export { CHOIX_JOURNEE_VIDE, CHOIX_TOUS, type ChampsJournee, type ChoixJournee, type Conversion, type CountryOption, type CurrencyOption, DEFAULT_COUNTRY, type DefautPerimetre, type EntrepotDuMembre, LIBELLES_CASES_PERIMETRE, LIBELLES_VERROU_PERIMETRE, LIBELLE_TOUS_ENTREPOTS, LIBELLE_TOUS_UTILISATEURS, LIBELLE_TOUTE_L_EQUIPE, type LectureNombre, type ManageableRole, type Margin, type MembrePerimetre, type MotifRefus, type MotifVerrouPerimetre, NNBSP, type NaturePerimetre, PERMISSION_VOIR_TOUT, PORTEE_MOI, type PorteeJournee, ROLE_HIERARCHY, ROLE_LABELS, type Role, SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, type UserPermissions, afficheFiltreEntrepot, afficheFiltreUtilisateur, afficheFiltresDeLaJournee, afficheFiltresPerimetre, blendedUnitCost, canManageRole, caseConsulterTousUtile, caseVoirToutUtile, casseDeTitre, champsDeLaJournee, choixEntrepotRecevable, computeMargin, convertirSaisie, daysLate, defaultCountryForCurrency, defautDuPerimetre, dueDateLabel, entrepotsActionnables, entrepotsLisibles, estBorneParAuteur, formatDate, formatDateFr, formatDateTime, formatDateTimeFr, formatDecimal, formatFixedFr, formatNumber, formatNumberFr, formatPercent, formatPrice, formatPriceValue, formatTimeFr, getCountryByValue, getCurrencyByCode, getCurrencyName, getCurrencySymbol, getDefaultCurrency, hasAllPermissions, hasAnyPermission, hasPermission, isAtLeastRole, isOverdue, isRole, libelleDeLaPortee, libelleDefautEntrepot, libelleDefautUtilisateur, libelleEntrepotVide, libelleUtilisateurVide, lireNombre, litTousLesEntrepots, membreDepuisPermissions, monthLong, monthShort, montrerConversion, packageEquivalent, parametresDeLaJournee, parametresDuChoix, pluralizeUnit, porteeDeLaJournee, proposeSoiMeme, proposeTousLesEntrepots, proposeTousLesUtilisateurs, proposeTouteLEquipe, retailEquivalent, setDefaultCurrency, verrouEntrepot, verrouUtilisateur, weekdayLong };
+/**
+ * La NATURE d'une catégorie de dépense : ce qui décide si elle réduit le bénéfice.
+ *
+ * ┌──────────────────────────────────────────────────────────────────────────┐
+ * │ SEULE UNE CHARGE RÉDUIT LE BÉNÉFICE NET.                                 │
+ * │                                                                          │
+ * │ Les marchands saisissent en dépense l'achat de la marchandise qu'ils     │
+ * │ revendent (son coût est DÉJÀ dans le coût des articles vendus), l'argent │
+ * │ que le propriétaire prend pour lui, et un équipement. Aucun des trois    │
+ * │ n'est une perte de la boutique : seule la charge (loyer, salaires,       │
+ * │ électricité) réduit le bénéfice net, au jour où elle est payée.          │
+ * └──────────────────────────────────────────────────────────────────────────┘
+ *
+ * Les valeurs sont celles de la colonne du serveur
+ * (`apps/cashbook/natures.py`) ; le back-office vérifie qu'elles s'accordent.
+ */
+type NatureDepense = "charge" | "goods_purchase" | "owner_withdrawal" | "equipment";
+declare const NATURE_CHARGE: NatureDepense;
+/** Dans l'ordre d'affichage : la charge d'abord, c'est le cas ordinaire. */
+declare const NATURES_DEPENSE: ReadonlyArray<{
+    valeur: NatureDepense;
+    libelle: string;
+    /** Ce que la nature fait au bénéfice, dit au moment de choisir. */
+    effet: string;
+}>;
+/** La nature lue d'une réponse, ou null si la valeur est inconnue. */
+declare function lireNature(valeur: unknown): NatureDepense | null;
+/**
+ * ⚠ Une nature ABSENTE vaut charge : c'est le défaut de la colonne, et ce que
+ * le serveur compte. Un serveur antérieur ne la rend pas du tout.
+ */
+declare function estUneCharge(nature: NatureDepense | null | undefined): boolean;
+declare function libelleNature(nature: NatureDepense | null | undefined): string;
+declare function effetDeLaNature(nature: NatureDepense | null | undefined): string;
+/**
+ * Le corps d'une modification de catégorie ne porte la nature QUE si elle a
+ * changé.
+ *
+ * ⚠ C'est une écriture explicite de la nature qui tranche la proposition du
+ * serveur (`nature_proposee`) : renvoyer la nature inchangée à chaque
+ * renommage effacerait une question que le propriétaire n'a pas tranchée.
+ */
+declare function natureAEnvoyer(avant: NatureDepense | null | undefined, apres: NatureDepense | null | undefined): NatureDepense | undefined;
+
+export { CHOIX_JOURNEE_VIDE, CHOIX_TOUS, type ChampsJournee, type ChoixJournee, type Conversion, type CountryOption, type CurrencyOption, DEFAULT_COUNTRY, type DefautPerimetre, type EntrepotDuMembre, LIBELLES_CASES_PERIMETRE, LIBELLES_VERROU_PERIMETRE, LIBELLE_TOUS_ENTREPOTS, LIBELLE_TOUS_UTILISATEURS, LIBELLE_TOUTE_L_EQUIPE, type LectureNombre, type ManageableRole, type Margin, type MembrePerimetre, type MotifRefus, type MotifVerrouPerimetre, NATURES_DEPENSE, NATURE_CHARGE, NNBSP, type NatureDepense, type NaturePerimetre, PERMISSION_VOIR_TOUT, PORTEE_MOI, type PorteeJournee, ROLE_HIERARCHY, ROLE_LABELS, type Role, SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, type UserPermissions, afficheFiltreEntrepot, afficheFiltreUtilisateur, afficheFiltresDeLaJournee, afficheFiltresPerimetre, blendedUnitCost, canManageRole, caseConsulterTousUtile, caseVoirToutUtile, casseDeTitre, champsDeLaJournee, choixEntrepotRecevable, computeMargin, convertirSaisie, daysLate, defaultCountryForCurrency, defautDuPerimetre, dueDateLabel, effetDeLaNature, entrepotsActionnables, entrepotsLisibles, estBorneParAuteur, estUneCharge, formatDate, formatDateFr, formatDateTime, formatDateTimeFr, formatDecimal, formatFixedFr, formatNumber, formatNumberFr, formatPercent, formatPrice, formatPriceValue, formatTimeFr, getCountryByValue, getCurrencyByCode, getCurrencyName, getCurrencySymbol, getDefaultCurrency, hasAllPermissions, hasAnyPermission, hasPermission, isAtLeastRole, isOverdue, isRole, libelleDeLaPortee, libelleDefautEntrepot, libelleDefautUtilisateur, libelleEntrepotVide, libelleNature, libelleUtilisateurVide, lireNature, lireNombre, litTousLesEntrepots, membreDepuisPermissions, monthLong, monthShort, montrerConversion, natureAEnvoyer, packageEquivalent, parametresDeLaJournee, parametresDuChoix, pluralizeUnit, porteeDeLaJournee, proposeSoiMeme, proposeTousLesEntrepots, proposeTousLesUtilisateurs, proposeTouteLEquipe, retailEquivalent, setDefaultCurrency, verrouEntrepot, verrouUtilisateur, weekdayLong };

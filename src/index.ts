@@ -25,6 +25,7 @@ export * from "./due-date";
 export * from "./casse";
 export * from "./nombres";
 export * from "./journee";
+export * from "./natures-depense";
 
 export * as receipt from "./receipt/index";
 
