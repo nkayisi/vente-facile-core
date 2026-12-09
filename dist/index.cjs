@@ -24,12 +24,17 @@ __export(index_exports, {
   CHOIX_JOURNEE_VIDE: () => CHOIX_JOURNEE_VIDE,
   CHOIX_TOUS: () => CHOIX_TOUS,
   DEFAULT_COUNTRY: () => DEFAULT_COUNTRY,
+  ETATS_PEREMPTION: () => ETATS_PEREMPTION,
+  FENETRE_PAR_DEFAUT: () => FENETRE_PAR_DEFAUT,
   LIBELLES_CASES_PERIMETRE: () => LIBELLES_CASES_PERIMETRE,
+  LIBELLES_ETAT_PEREMPTION: () => LIBELLES_ETAT_PEREMPTION,
   LIBELLES_VERROU_PERIMETRE: () => LIBELLES_VERROU_PERIMETRE,
   LIBELLE_TOUS_ENTREPOTS: () => LIBELLE_TOUS_ENTREPOTS,
   LIBELLE_TOUS_UTILISATEURS: () => LIBELLE_TOUS_UTILISATEURS,
   LIBELLE_TOUTE_L_EQUIPE: () => LIBELLE_TOUTE_L_EQUIPE,
   MAX_QUANTITY: () => MAX_QUANTITY,
+  MESSAGE_DATE_PASSEE: () => MESSAGE_DATE_PASSEE,
+  MESSAGE_DATE_REQUISE: () => MESSAGE_DATE_REQUISE,
   MIN_QUANTITY: () => MIN_QUANTITY,
   MONEY_EPS: () => MONEY_EPS,
   NATURES_DEPENSE: () => NATURES_DEPENSE,
@@ -65,6 +70,7 @@ __export(index_exports, {
   convertirSaisie: () => convertirSaisie,
   createCurrencyTable: () => createCurrencyTable,
   createMoneyHelpers: () => createMoneyHelpers,
+  dateFrDuJour: () => dateFrDuJour,
   daysLate: () => daysLate,
   defaultCountryForCurrency: () => defaultCountryForCurrency,
   defautDuPerimetre: () => defautDuPerimetre,
@@ -75,6 +81,8 @@ __export(index_exports, {
   entrepotsLisibles: () => entrepotsLisibles,
   estBorneParAuteur: () => estBorneParAuteur,
   estUneCharge: () => estUneCharge,
+  etatPeremption: () => etatPeremption,
+  exigerDatePeremption: () => exigerDatePeremption,
   formatDate: () => formatDate,
   formatDateFr: () => formatDateFr,
   formatDateTime: () => formatDateTime,
@@ -104,6 +112,7 @@ __export(index_exports, {
   isAtLeastRole: () => isAtLeastRole,
   isOverdue: () => isOverdue,
   isRole: () => isRole,
+  joursRestants: () => joursRestants,
   libelleDeLaPortee: () => libelleDeLaPortee,
   libelleDefautEntrepot: () => libelleDefautEntrepot,
   libelleDefautUtilisateur: () => libelleDefautUtilisateur,
@@ -125,6 +134,7 @@ __export(index_exports, {
   parametresDuChoix: () => parametresDuChoix,
   peutGererAssortiment: () => peutGererAssortiment,
   peutGererIci: () => peutGererIci,
+  phraseJoursRestants: () => phraseJoursRestants,
   pluralizeUnit: () => pluralizeUnit,
   porteeDeLaJournee: () => porteeDeLaJournee,
   pos: () => pos_exports,
@@ -134,6 +144,7 @@ __export(index_exports, {
   proposeTouteLEquipe: () => proposeTouteLEquipe,
   proposerCreation: () => proposerCreation,
   r2: () => r2,
+  rangDuJour: () => rangDuJour,
   receipt: () => receipt_exports,
   remainingChannels: () => remainingChannels,
   retailEquivalent: () => retailEquivalent,
@@ -142,6 +153,7 @@ __export(index_exports, {
   splitPackaged: () => splitPackaged,
   toBaseQuantity: () => toBaseQuantity,
   toutCoche: () => toutCoche,
+  verifierDatation: () => verifierDatation,
   verrouEntrepot: () => verrouEntrepot,
   verrouUtilisateur: () => verrouUtilisateur,
   weekdayLong: () => weekdayLong
@@ -1022,6 +1034,97 @@ function motifIndisponible(nomArticle, nomEntrepot) {
   return `\xAB ${nomArticle} \xBB n'est pas disponible dans ${lieu}.`;
 }
 
+// src/peremption.ts
+var FENETRE_PAR_DEFAUT = 30;
+var ETATS_PEREMPTION = [
+  "perime",
+  "bientot",
+  "ok",
+  "sans_date"
+];
+var LIBELLES_ETAT_PEREMPTION = {
+  perime: "P\xE9rim\xE9",
+  bientot: "Bient\xF4t p\xE9rim\xE9",
+  ok: "En date",
+  sans_date: "Sans date"
+};
+var ISO = /^(\d{4})-(\d{2})-(\d{2})/;
+function composantes(iso) {
+  if (!iso) return null;
+  const m = ISO.exec(iso);
+  if (!m) return null;
+  const annee = Number(m[1]);
+  const mois = Number(m[2]);
+  const jour = Number(m[3]);
+  if (mois < 1 || mois > 12 || jour < 1 || jour > 31) return null;
+  return [annee, mois, jour];
+}
+function rangDuJour(iso) {
+  const c = composantes(iso);
+  if (!c) return null;
+  const [a, m, j] = c;
+  const y = m <= 2 ? a - 1 : a;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + j - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+function joursRestants(peremption, aujourdhui) {
+  const fin = rangDuJour(peremption);
+  const debut = rangDuJour(aujourdhui);
+  if (fin === null || debut === null) return null;
+  return fin - debut;
+}
+function etatPeremption(peremption, aujourdhui, jours = FENETRE_PAR_DEFAUT) {
+  if (!peremption) return "sans_date";
+  const reste = joursRestants(peremption, aujourdhui);
+  if (reste === null) return "sans_date";
+  if (reste < 0) return "perime";
+  if (reste <= jours) return "bientot";
+  return "ok";
+}
+function dateFrDuJour(iso) {
+  const c = composantes(iso);
+  if (!c) return "";
+  const [a, m, j] = c;
+  return `${String(j).padStart(2, "0")}/${String(m).padStart(2, "0")}/${a}`;
+}
+function phraseJoursRestants(reste) {
+  if (reste === 0) return "expire aujourd'hui";
+  if (reste === 1) return "expire demain";
+  if (reste > 1) return `expire dans ${reste} jours`;
+  if (reste === -1) return "p\xE9rim\xE9 depuis hier";
+  return `p\xE9rim\xE9 depuis ${-reste} jours`;
+}
+var MESSAGE_DATE_REQUISE = "Cet article est p\xE9rissable : indiquez sa date de p\xE9remption.";
+var MESSAGE_DATE_PASSEE = "Cette date de p\xE9remption est d\xE9j\xE0 pass\xE9e : une marchandise p\xE9rim\xE9e ne s'entre pas en stock.";
+function exigerDatePeremption(options) {
+  const { perissable, peremption, aujourdhui } = options;
+  if (perissable && !peremption) {
+    return { code: "date_peremption_requise", message: MESSAGE_DATE_REQUISE };
+  }
+  if (peremption) {
+    const reste = joursRestants(peremption, aujourdhui);
+    if (reste !== null && reste < 0) {
+      return { code: "date_peremption_passee", message: MESSAGE_DATE_PASSEE };
+    }
+  }
+  return null;
+}
+function verifierDatation(lignes, sansDate) {
+  if (lignes.length === 0) return "Indiquez au moins une date.";
+  for (const ligne of lignes) {
+    if (!composantes(ligne.peremption ?? null)) return "Chaque ligne doit porter une date.";
+    if (!(ligne.quantite > 0)) return "Chaque ligne doit porter une quantit\xE9.";
+  }
+  const total = lignes.reduce((s, l) => s + l.quantite, 0);
+  if (Math.round(total * 1e3) > Math.round(sansDate * 1e3)) {
+    return "La quantit\xE9 dat\xE9e d\xE9passe la marchandise sans date.";
+  }
+  return null;
+}
+
 // src/receipt/index.ts
 var receipt_exports = {};
 __export(receipt_exports, {
@@ -1852,6 +1955,7 @@ __export(pos_exports, {
   montantExigible: () => montantExigible,
   motifDuVerrou: () => motifDuVerrou,
   motifIndisponibleAuComptoir: () => motifIndisponibleAuComptoir,
+  motifPerime: () => motifPerime,
   motifStockInconnu: () => motifStockInconnu,
   motifsEncaissement: () => motifsEncaissement,
   packagingFactorOf: () => packagingFactorOf,
@@ -1859,12 +1963,14 @@ __export(pos_exports, {
   prixAvecEquivalent: () => prixAvecEquivalent,
   quantiteApresRescan: () => quantiteApresRescan,
   quantiteInitiale: () => quantiteInitiale,
+  quantitePerimee: () => quantitePerimee,
   r2: () => r2,
   recalerReglement: () => recalerReglement,
   recapitulatifAffiche: () => recapitulatifAffiche,
   rescanAuRepos: () => rescanAuRepos,
   saisieDeQuantite: () => saisieDeQuantite,
   saleCurrencyTotals: () => saleCurrencyTotals,
+  stockVendable: () => stockVendable,
   tendersIn: () => tendersIn,
   totalInSaleCurrency: () => totalInSaleCurrency,
   totauxParDevise: () => totauxParDevise,
@@ -2175,9 +2281,17 @@ function ligneDe(lines2, productId) {
 function inCart(lines2, productId) {
   return ligneDe(lines2, productId)?.quantity ?? 0;
 }
+function quantitePerimee(product) {
+  const perime = num4(product.stock_expired);
+  if (perime <= 0) return 0;
+  return roundQuantity(Math.min(perime, Math.max(0, num4(product.stock_quantity))));
+}
+function stockVendable(product) {
+  return roundQuantity(Math.max(0, num4(product.stock_quantity) - quantitePerimee(product)));
+}
 function addableBase(product, lines2) {
   if (!product.track_inventory) return null;
-  return Math.max(0, num4(product.stock_quantity) - inCart(lines2, product.id));
+  return Math.max(0, stockVendable(product) - inCart(lines2, product.id));
 }
 function addableChannels(product, lines2, options = {}) {
   if (product.stock_loose === null || product.stock_loose === void 0) {
@@ -2212,12 +2326,13 @@ function verifierAjout(product, lines2, saisie) {
   const nom = product.name || "Cet article";
   const base = { quantity, packageQuantity: packages };
   if (quantity < MIN_QUANTITY) {
-    return { ...base, ok: false, raison: "Indiquez une quantit\xE9." };
+    return { ...base, ok: false, cause: "quantite", raison: "Indiquez une quantit\xE9." };
   }
   if (quantity > MAX_QUANTITY) {
     return {
       ...base,
       ok: false,
+      cause: "maximum",
       raison: `Quantit\xE9 trop grande : au plus ${formatQuantity(MAX_QUANTITY)}.`
     };
   }
@@ -2225,9 +2340,19 @@ function verifierAjout(product, lines2, saisie) {
   const borne = addableBase(product, lines2);
   if (borne !== null && quantity > borne) {
     const total = num4(product.stock_quantity);
+    const perime = quantitePerimee(product);
+    if (perime > 0 && quantity + dejaAuPanier <= total) {
+      return {
+        ...base,
+        ok: false,
+        cause: "perime",
+        raison: motifPerime(nom, perime, stockVendable(product))
+      };
+    }
     return {
       ...base,
       ok: false,
+      cause: "rupture",
       raison: dejaAuPanier > 0 ? `Stock insuffisant pour ${nom} : ${formatQuantity(total)} en stock, ${formatQuantity(dejaAuPanier)} d\xE9j\xE0 au panier.` : `Stock insuffisant pour ${nom} : ${formatQuantity(total)} en stock.`
     };
   }
@@ -2238,11 +2363,15 @@ function verifierAjout(product, lines2, saisie) {
       return {
         ...base,
         ok: false,
+        cause: "scelles",
         raison: `Il ne reste que ${formatQuantity(scelles)} ${mot}${scelles > 1 ? "s" : ""} en scell\xE9 pour ${nom}.`
       };
     }
   }
-  return { ...base, ok: true, raison: null };
+  return { ...base, ok: true, cause: null, raison: null };
+}
+function motifPerime(nomArticle, perime, vendable) {
+  return `${nomArticle} : ${formatQuantity(perime)} en stock p\xE9rim\xE9, qui ne se vend pas. Vendable : ${formatQuantity(vendable)}.`;
 }
 function motifDuVerrou(nomArticle, reference) {
   const session = reference ? ` (${reference})` : "";
@@ -2280,7 +2409,11 @@ function lignesEnRupture(lines2, options = {}) {
       ruptures.push({ ...base, cause: "stock-inconnu", raison: motifStockInconnu(name) });
       return;
     }
-    ruptures.push({ ...base, cause: "rupture", raison: verdict.raison });
+    ruptures.push({
+      ...base,
+      cause: verdict.cause === "perime" ? "perime" : "rupture",
+      raison: verdict.raison
+    });
   });
   return ruptures;
 }
@@ -2545,12 +2678,17 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   CHOIX_JOURNEE_VIDE,
   CHOIX_TOUS,
   DEFAULT_COUNTRY,
+  ETATS_PEREMPTION,
+  FENETRE_PAR_DEFAUT,
   LIBELLES_CASES_PERIMETRE,
+  LIBELLES_ETAT_PEREMPTION,
   LIBELLES_VERROU_PERIMETRE,
   LIBELLE_TOUS_ENTREPOTS,
   LIBELLE_TOUS_UTILISATEURS,
   LIBELLE_TOUTE_L_EQUIPE,
   MAX_QUANTITY,
+  MESSAGE_DATE_PASSEE,
+  MESSAGE_DATE_REQUISE,
   MIN_QUANTITY,
   MONEY_EPS,
   NATURES_DEPENSE,
@@ -2586,6 +2724,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   convertirSaisie,
   createCurrencyTable,
   createMoneyHelpers,
+  dateFrDuJour,
   daysLate,
   defaultCountryForCurrency,
   defautDuPerimetre,
@@ -2596,6 +2735,8 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   entrepotsLisibles,
   estBorneParAuteur,
   estUneCharge,
+  etatPeremption,
+  exigerDatePeremption,
   formatDate,
   formatDateFr,
   formatDateTime,
@@ -2625,6 +2766,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   isAtLeastRole,
   isOverdue,
   isRole,
+  joursRestants,
   libelleDeLaPortee,
   libelleDefautEntrepot,
   libelleDefautUtilisateur,
@@ -2646,6 +2788,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   parametresDuChoix,
   peutGererAssortiment,
   peutGererIci,
+  phraseJoursRestants,
   pluralizeUnit,
   porteeDeLaJournee,
   pos,
@@ -2655,6 +2798,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   proposeTouteLEquipe,
   proposerCreation,
   r2,
+  rangDuJour,
   receipt,
   remainingChannels,
   retailEquivalent,
@@ -2663,6 +2807,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   splitPackaged,
   toBaseQuantity,
   toutCoche,
+  verifierDatation,
   verrouEntrepot,
   verrouUtilisateur,
   weekdayLong

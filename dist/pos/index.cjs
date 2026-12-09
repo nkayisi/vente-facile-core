@@ -62,6 +62,7 @@ __export(pos_exports, {
   montantExigible: () => montantExigible,
   motifDuVerrou: () => motifDuVerrou,
   motifIndisponibleAuComptoir: () => motifIndisponibleAuComptoir,
+  motifPerime: () => motifPerime,
   motifStockInconnu: () => motifStockInconnu,
   motifsEncaissement: () => motifsEncaissement,
   packagingFactorOf: () => packagingFactorOf,
@@ -69,12 +70,14 @@ __export(pos_exports, {
   prixAvecEquivalent: () => prixAvecEquivalent,
   quantiteApresRescan: () => quantiteApresRescan,
   quantiteInitiale: () => quantiteInitiale,
+  quantitePerimee: () => quantitePerimee,
   r2: () => r2,
   recalerReglement: () => recalerReglement,
   recapitulatifAffiche: () => recapitulatifAffiche,
   rescanAuRepos: () => rescanAuRepos,
   saisieDeQuantite: () => saisieDeQuantite,
   saleCurrencyTotals: () => saleCurrencyTotals,
+  stockVendable: () => stockVendable,
   tendersIn: () => tendersIn,
   totalInSaleCurrency: () => totalInSaleCurrency,
   totauxParDevise: () => totauxParDevise,
@@ -544,9 +547,17 @@ function ligneDe(lines, productId) {
 function inCart(lines, productId) {
   return ligneDe(lines, productId)?.quantity ?? 0;
 }
+function quantitePerimee(product) {
+  const perime = num4(product.stock_expired);
+  if (perime <= 0) return 0;
+  return roundQuantity(Math.min(perime, Math.max(0, num4(product.stock_quantity))));
+}
+function stockVendable(product) {
+  return roundQuantity(Math.max(0, num4(product.stock_quantity) - quantitePerimee(product)));
+}
 function addableBase(product, lines) {
   if (!product.track_inventory) return null;
-  return Math.max(0, num4(product.stock_quantity) - inCart(lines, product.id));
+  return Math.max(0, stockVendable(product) - inCart(lines, product.id));
 }
 function addableChannels(product, lines, options = {}) {
   if (product.stock_loose === null || product.stock_loose === void 0) {
@@ -581,12 +592,13 @@ function verifierAjout(product, lines, saisie) {
   const nom = product.name || "Cet article";
   const base = { quantity, packageQuantity: packages };
   if (quantity < MIN_QUANTITY) {
-    return { ...base, ok: false, raison: "Indiquez une quantit\xE9." };
+    return { ...base, ok: false, cause: "quantite", raison: "Indiquez une quantit\xE9." };
   }
   if (quantity > MAX_QUANTITY) {
     return {
       ...base,
       ok: false,
+      cause: "maximum",
       raison: `Quantit\xE9 trop grande : au plus ${formatQuantity(MAX_QUANTITY)}.`
     };
   }
@@ -594,9 +606,19 @@ function verifierAjout(product, lines, saisie) {
   const borne = addableBase(product, lines);
   if (borne !== null && quantity > borne) {
     const total = num4(product.stock_quantity);
+    const perime = quantitePerimee(product);
+    if (perime > 0 && quantity + dejaAuPanier <= total) {
+      return {
+        ...base,
+        ok: false,
+        cause: "perime",
+        raison: motifPerime(nom, perime, stockVendable(product))
+      };
+    }
     return {
       ...base,
       ok: false,
+      cause: "rupture",
       raison: dejaAuPanier > 0 ? `Stock insuffisant pour ${nom} : ${formatQuantity(total)} en stock, ${formatQuantity(dejaAuPanier)} d\xE9j\xE0 au panier.` : `Stock insuffisant pour ${nom} : ${formatQuantity(total)} en stock.`
     };
   }
@@ -607,11 +629,15 @@ function verifierAjout(product, lines, saisie) {
       return {
         ...base,
         ok: false,
+        cause: "scelles",
         raison: `Il ne reste que ${formatQuantity(scelles)} ${mot}${scelles > 1 ? "s" : ""} en scell\xE9 pour ${nom}.`
       };
     }
   }
-  return { ...base, ok: true, raison: null };
+  return { ...base, ok: true, cause: null, raison: null };
+}
+function motifPerime(nomArticle, perime, vendable) {
+  return `${nomArticle} : ${formatQuantity(perime)} en stock p\xE9rim\xE9, qui ne se vend pas. Vendable : ${formatQuantity(vendable)}.`;
 }
 function motifDuVerrou(nomArticle, reference) {
   const session = reference ? ` (${reference})` : "";
@@ -649,7 +675,11 @@ function lignesEnRupture(lines, options = {}) {
       ruptures.push({ ...base, cause: "stock-inconnu", raison: motifStockInconnu(name) });
       return;
     }
-    ruptures.push({ ...base, cause: "rupture", raison: verdict.raison });
+    ruptures.push({
+      ...base,
+      cause: verdict.cause === "perime" ? "perime" : "rupture",
+      raison: verdict.raison
+    });
   });
   return ruptures;
 }
@@ -974,6 +1004,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   montantExigible,
   motifDuVerrou,
   motifIndisponibleAuComptoir,
+  motifPerime,
   motifStockInconnu,
   motifsEncaissement,
   packagingFactorOf,
@@ -981,12 +1012,14 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   prixAvecEquivalent,
   quantiteApresRescan,
   quantiteInitiale,
+  quantitePerimee,
   r2,
   recalerReglement,
   recapitulatifAffiche,
   rescanAuRepos,
   saisieDeQuantite,
   saleCurrencyTotals,
+  stockVendable,
   tendersIn,
   totalInSaleCurrency,
   totauxParDevise,

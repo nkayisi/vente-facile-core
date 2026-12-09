@@ -705,14 +705,31 @@ interface StockedProductLike {
     stock_packages?: number | string | null;
     /** Unités hors emballage. `null` : partage non renseigné. */
     stock_loose?: number | string | null;
+    /**
+     * Quantité des lots PÉRIMÉS dans l'entrepôt de la caisse, en unité de
+     * détail. Elle reste dans le rayon et dans `stock_quantity`, mais ne se vend
+     * pas : le serveur la refuse (`lot_perime`). Absente ou `null` : aucune
+     * réduction (le serveur reste seul juge).
+     */
+    stock_expired?: number | string | null;
 }
 /** Quantité déjà au panier pour ce produit. */
 declare function inCart(lines: BasketLine[], productId: string): number;
+/**
+ * Ce qui est périmé dans le stock affiché, borné à ce stock : un lot ne peut
+ * pas retirer plus que ce que le rayon porte.
+ */
+declare function quantitePerimee(product: StockedProductLike): number;
+/** Le stock qui se VEND : le disponible moins ce qui est périmé. */
+declare function stockVendable(product: StockedProductLike): number;
 /**
  * Quantité encore ajoutable, en unité de détail.
  *
  * `null` signifie AUCUNE BORNE : le stock n'est pas suivi. Le serveur applique
  * la même règle.
+ *
+ * ⚠ Seul le TOTAL perd le périmé : les canaux scellé / vrac restent physiques,
+ * comme au serveur, qui ne sait pas dans quel canal dort un lot.
  */
 declare function addableBase(product: StockedProductLike, lines: BasketLine[]): number | null;
 /**
@@ -744,8 +761,12 @@ interface Saisie {
     /** Unités de détail demandées, en plus des contenants. */
     loose: number;
 }
+/** Pourquoi une saisie ne passe pas. `null` quand elle passe. */
+type CauseAjout = "quantite" | "maximum" | "perime" | "rupture" | "scelles";
 interface VerdictAjout {
     ok: boolean;
+    /** La cause du refus, pour qui doit la distinguer (l'encaissement). */
+    cause: CauseAjout | null;
     /** Quantité totale en unité de détail, miroir de `PackagingService.to_base`. */
     quantity: number;
     packageQuantity: number;
@@ -759,12 +780,18 @@ interface VerdictAjout {
  * disponible n'apprend rien à qui doit servir un client qui attend.
  */
 declare function verifierAjout(product: StockedProductLike, lines: BasketLine[], saisie: Saisie): VerdictAjout;
+/**
+ * Une marchandise périmée ne se vend pas, et la phrase dit combien se vend
+ * encore. Invariable : « 1 », « 0,5 » ou « 3 » se lisent tous devant « en
+ * stock périmé ».
+ */
+declare function motifPerime(nomArticle: string, perime: number, vendable: number): string;
 /** Une ligne du panier dont le produit porte ses compteurs de stock. */
 interface LigneStockee extends BasketLine {
     product: BasketProduct & StockedProductLike;
 }
 /** Pourquoi une ligne ne s'encaisse pas, dans l'ORDRE DU SERVEUR. */
-type CauseRefusEncaissement = "verrou" | "indisponible" | "stock-inconnu" | "rupture";
+type CauseRefusEncaissement = "verrou" | "indisponible" | "stock-inconnu" | "perime" | "rupture";
 /** Ce qui empêche une ligne d'être encaissée. */
 interface Rupture {
     /** Rang de la ligne dans le panier, pour la désigner à l'écran. */
@@ -817,7 +844,8 @@ declare function motifStockInconnu(nomArticle: string): string;
  * │ encaisser au-delà de son disponible.                                     │
  * └──────────────────────────────────────────────────────────────────────────┘
  *
- * ⚠ ORDRE : VERROU, PUIS ASSORTIMENT, PUIS STOCK.
+ * ⚠ ORDRE : VERROU, PUIS ASSORTIMENT, PUIS STOCK INCONNU, PUIS PÉRIMÉ, PUIS
+ * RUPTURE.
  *
  * ⚠ LE VERROU PASSE AVANT LE STOCK, comme chez le serveur, qui refuse les
  * produits bloqués avant de regarder les quantités : dire « stock
@@ -1416,6 +1444,7 @@ type index_BasketLine = BasketLine;
 type index_BasketProduct = BasketProduct;
 type index_BasketTotals = BasketTotals;
 type index_CanalQuantite = CanalQuantite;
+type index_CauseAjout = CauseAjout;
 type index_CauseRefusEncaissement = CauseRefusEncaissement;
 type index_CreditCustomerLike = CreditCustomerLike;
 type index_CreditVerdict = CreditVerdict;
@@ -1493,6 +1522,7 @@ declare const index_montantApresBasculeDevise: typeof montantApresBasculeDevise;
 declare const index_montantExigible: typeof montantExigible;
 declare const index_motifDuVerrou: typeof motifDuVerrou;
 declare const index_motifIndisponibleAuComptoir: typeof motifIndisponibleAuComptoir;
+declare const index_motifPerime: typeof motifPerime;
 declare const index_motifStockInconnu: typeof motifStockInconnu;
 declare const index_motifsEncaissement: typeof motifsEncaissement;
 declare const index_packagingFactorOf: typeof packagingFactorOf;
@@ -1500,12 +1530,14 @@ declare const index_panierServable: typeof panierServable;
 declare const index_prixAvecEquivalent: typeof prixAvecEquivalent;
 declare const index_quantiteApresRescan: typeof quantiteApresRescan;
 declare const index_quantiteInitiale: typeof quantiteInitiale;
+declare const index_quantitePerimee: typeof quantitePerimee;
 declare const index_r2: typeof r2;
 declare const index_recalerReglement: typeof recalerReglement;
 declare const index_recapitulatifAffiche: typeof recapitulatifAffiche;
 declare const index_rescanAuRepos: typeof rescanAuRepos;
 declare const index_saisieDeQuantite: typeof saisieDeQuantite;
 declare const index_saleCurrencyTotals: typeof saleCurrencyTotals;
+declare const index_stockVendable: typeof stockVendable;
 declare const index_tendersIn: typeof tendersIn;
 declare const index_totalInSaleCurrency: typeof totalInSaleCurrency;
 declare const index_totauxParDevise: typeof totauxParDevise;
@@ -1513,7 +1545,7 @@ declare const index_verifierAjout: typeof verifierAjout;
 declare const index_versActive: typeof versActive;
 declare const index_versActiveSansDepasser: typeof versActiveSansDepasser;
 declare namespace index {
-  export { type index_AffichageEnDevise as AffichageEnDevise, type index_ArticleDeCarte as ArticleDeCarte, type index_BasculeDeviseInput as BasculeDeviseInput, type index_BasketInput as BasketInput, type index_BasketLine as BasketLine, type index_BasketProduct as BasketProduct, type index_BasketTotals as BasketTotals, type index_CanalQuantite as CanalQuantite, type index_CauseRefusEncaissement as CauseRefusEncaissement, type index_CreditCustomerLike as CreditCustomerLike, type index_CreditVerdict as CreditVerdict, type index_CurrencyFallback as CurrencyFallback, type index_CurrencyTable as CurrencyTable, index_DOUCHETTE_AU_REPOS as DOUCHETTE_AU_REPOS, index_ECART_ENTREE_MAX_MS as ECART_ENTREE_MAX_MS, index_ECART_MAX_MS as ECART_MAX_MS, type index_EtatDeStock as EtatDeStock, type index_EtatDouchette as EtatDouchette, type index_EtatQuantite as EtatQuantite, type index_EtatRescan as EtatRescan, type index_ExigibleInput as ExigibleInput, index_LONGUEUR_MIN as LONGUEUR_MIN, type index_LigneStockee as LigneStockee, type index_LoyaltyProgramLike as LoyaltyProgramLike, index_MONEY_EPS as MONEY_EPS, type index_ModeReglement as ModeReglement, type index_MonnaieInput as MonnaieInput, type index_OptionsEncaissement as OptionsEncaissement, type index_OrganizationCurrencyLike as OrganizationCurrencyLike, type index_PrixAvecEquivalent as PrixAvecEquivalent, type index_QuantiteInitialeInput as QuantiteInitialeInput, type index_RecalageInput as RecalageInput, type index_RecapitulatifAffiche as RecapitulatifAffiche, type index_Rupture as Rupture, type index_Saisie as Saisie, type index_SaleCurrencyInput as SaleCurrencyInput, type index_SaleCurrencyLine as SaleCurrencyLine, type index_SaleCurrencyTotals as SaleCurrencyTotals, type index_SaleItemPayload as SaleItemPayload, type index_SalePayload as SalePayload, type index_SalePayloadInput as SalePayloadInput, type index_SalePaymentPayload as SalePaymentPayload, type index_SaleTender as SaleTender, type index_ScanDansLaSaisie as ScanDansLaSaisie, type index_StockedProductLike as StockedProductLike, type index_TenderLike as TenderLike, type index_TotalParDevise as TotalParDevise, type index_VerdictAjout as VerdictAjout, index_addableBase as addableBase, index_addableChannels as addableChannels, index_addableLoose as addableLoose, index_addableSealed as addableSealed, index_basculerCanal as basculerCanal, index_basketTotals as basketTotals, index_buildSalePayload as buildSalePayload, index_cagnotteVersPrincipale as cagnotteVersPrincipale, index_canalParDefaut as canalParDefaut, index_candidatsDuScan as candidatsDuScan, index_createCurrencyTable as createCurrencyTable, index_deviseEquivalente as deviseEquivalente, index_deviseNonActive as deviseNonActive, index_devisesAffichables as devisesAffichables, index_estLeMemeArticle as estLeMemeArticle, index_etatDeLaCarte as etatDeLaCarte, index_evaluateCredit as evaluateCredit, index_frapper as frapper, index_frapperDansLaSaisie as frapperDansLaSaisie, index_inCart as inCart, index_libelleDuBandeau as libelleDuBandeau, index_libelleDuTaux as libelleDuTaux, index_lieuDeLArticle as lieuDeLArticle, index_lignesEnRupture as lignesEnRupture, index_lineGross as lineGross, index_looseQuantityOf as looseQuantityOf, index_loyaltyDiscount as loyaltyDiscount, index_loyaltyEarned as loyaltyEarned, index_manqueAffiche as manqueAffiche, index_maxGlobalDiscount as maxGlobalDiscount, index_maxLoyaltyAmount as maxLoyaltyAmount, index_maxUsableCredit as maxUsableCredit, index_monnaieARendre as monnaieARendre, index_montantApresBasculeDevise as montantApresBasculeDevise, index_montantExigible as montantExigible, index_motifDuVerrou as motifDuVerrou, index_motifIndisponibleAuComptoir as motifIndisponibleAuComptoir, index_motifStockInconnu as motifStockInconnu, index_motifsEncaissement as motifsEncaissement, index_packagingFactorOf as packagingFactorOf, index_panierServable as panierServable, index_prixAvecEquivalent as prixAvecEquivalent, index_quantiteApresRescan as quantiteApresRescan, index_quantiteInitiale as quantiteInitiale, index_r2 as r2, index_recalerReglement as recalerReglement, index_recapitulatifAffiche as recapitulatifAffiche, index_rescanAuRepos as rescanAuRepos, index_saisieDeQuantite as saisieDeQuantite, index_saleCurrencyTotals as saleCurrencyTotals, index_tendersIn as tendersIn, index_totalInSaleCurrency as totalInSaleCurrency, index_totauxParDevise as totauxParDevise, index_verifierAjout as verifierAjout, index_versActive as versActive, index_versActiveSansDepasser as versActiveSansDepasser };
+  export { type index_AffichageEnDevise as AffichageEnDevise, type index_ArticleDeCarte as ArticleDeCarte, type index_BasculeDeviseInput as BasculeDeviseInput, type index_BasketInput as BasketInput, type index_BasketLine as BasketLine, type index_BasketProduct as BasketProduct, type index_BasketTotals as BasketTotals, type index_CanalQuantite as CanalQuantite, type index_CauseAjout as CauseAjout, type index_CauseRefusEncaissement as CauseRefusEncaissement, type index_CreditCustomerLike as CreditCustomerLike, type index_CreditVerdict as CreditVerdict, type index_CurrencyFallback as CurrencyFallback, type index_CurrencyTable as CurrencyTable, index_DOUCHETTE_AU_REPOS as DOUCHETTE_AU_REPOS, index_ECART_ENTREE_MAX_MS as ECART_ENTREE_MAX_MS, index_ECART_MAX_MS as ECART_MAX_MS, type index_EtatDeStock as EtatDeStock, type index_EtatDouchette as EtatDouchette, type index_EtatQuantite as EtatQuantite, type index_EtatRescan as EtatRescan, type index_ExigibleInput as ExigibleInput, index_LONGUEUR_MIN as LONGUEUR_MIN, type index_LigneStockee as LigneStockee, type index_LoyaltyProgramLike as LoyaltyProgramLike, index_MONEY_EPS as MONEY_EPS, type index_ModeReglement as ModeReglement, type index_MonnaieInput as MonnaieInput, type index_OptionsEncaissement as OptionsEncaissement, type index_OrganizationCurrencyLike as OrganizationCurrencyLike, type index_PrixAvecEquivalent as PrixAvecEquivalent, type index_QuantiteInitialeInput as QuantiteInitialeInput, type index_RecalageInput as RecalageInput, type index_RecapitulatifAffiche as RecapitulatifAffiche, type index_Rupture as Rupture, type index_Saisie as Saisie, type index_SaleCurrencyInput as SaleCurrencyInput, type index_SaleCurrencyLine as SaleCurrencyLine, type index_SaleCurrencyTotals as SaleCurrencyTotals, type index_SaleItemPayload as SaleItemPayload, type index_SalePayload as SalePayload, type index_SalePayloadInput as SalePayloadInput, type index_SalePaymentPayload as SalePaymentPayload, type index_SaleTender as SaleTender, type index_ScanDansLaSaisie as ScanDansLaSaisie, type index_StockedProductLike as StockedProductLike, type index_TenderLike as TenderLike, type index_TotalParDevise as TotalParDevise, type index_VerdictAjout as VerdictAjout, index_addableBase as addableBase, index_addableChannels as addableChannels, index_addableLoose as addableLoose, index_addableSealed as addableSealed, index_basculerCanal as basculerCanal, index_basketTotals as basketTotals, index_buildSalePayload as buildSalePayload, index_cagnotteVersPrincipale as cagnotteVersPrincipale, index_canalParDefaut as canalParDefaut, index_candidatsDuScan as candidatsDuScan, index_createCurrencyTable as createCurrencyTable, index_deviseEquivalente as deviseEquivalente, index_deviseNonActive as deviseNonActive, index_devisesAffichables as devisesAffichables, index_estLeMemeArticle as estLeMemeArticle, index_etatDeLaCarte as etatDeLaCarte, index_evaluateCredit as evaluateCredit, index_frapper as frapper, index_frapperDansLaSaisie as frapperDansLaSaisie, index_inCart as inCart, index_libelleDuBandeau as libelleDuBandeau, index_libelleDuTaux as libelleDuTaux, index_lieuDeLArticle as lieuDeLArticle, index_lignesEnRupture as lignesEnRupture, index_lineGross as lineGross, index_looseQuantityOf as looseQuantityOf, index_loyaltyDiscount as loyaltyDiscount, index_loyaltyEarned as loyaltyEarned, index_manqueAffiche as manqueAffiche, index_maxGlobalDiscount as maxGlobalDiscount, index_maxLoyaltyAmount as maxLoyaltyAmount, index_maxUsableCredit as maxUsableCredit, index_monnaieARendre as monnaieARendre, index_montantApresBasculeDevise as montantApresBasculeDevise, index_montantExigible as montantExigible, index_motifDuVerrou as motifDuVerrou, index_motifIndisponibleAuComptoir as motifIndisponibleAuComptoir, index_motifPerime as motifPerime, index_motifStockInconnu as motifStockInconnu, index_motifsEncaissement as motifsEncaissement, index_packagingFactorOf as packagingFactorOf, index_panierServable as panierServable, index_prixAvecEquivalent as prixAvecEquivalent, index_quantiteApresRescan as quantiteApresRescan, index_quantiteInitiale as quantiteInitiale, index_quantitePerimee as quantitePerimee, index_r2 as r2, index_recalerReglement as recalerReglement, index_recapitulatifAffiche as recapitulatifAffiche, index_rescanAuRepos as rescanAuRepos, index_saisieDeQuantite as saisieDeQuantite, index_saleCurrencyTotals as saleCurrencyTotals, index_stockVendable as stockVendable, index_tendersIn as tendersIn, index_totalInSaleCurrency as totalInSaleCurrency, index_totauxParDevise as totauxParDevise, index_verifierAjout as verifierAjout, index_versActive as versActive, index_versActiveSansDepasser as versActiveSansDepasser };
 }
 
-export { type ModeReglement as $, type AffichageEnDevise as A, type BasculeDeviseInput as B, type ChannelAvailability as C, type BasketInput as D, type BasketLine as E, type BasketProduct as F, type BasketTotals as G, type CanalQuantite as H, type CauseRefusEncaissement as I, type CreditCustomerLike as J, type CreditVerdict as K, DOUCHETTE_AU_REPOS as L, MAX_QUANTITY as M, ECART_ENTREE_MAX_MS as N, type OrganizationCurrency as O, type PackagedProductLike as P, QUANTITY_DECIMALS as Q, ECART_MAX_MS as R, type StockCounters as S, type EtatDeStock as T, type EtatDouchette as U, type EtatQuantite as V, type EtatRescan as W, type ExigibleInput as X, LONGUEUR_MIN as Y, type LigneStockee as Z, type LoyaltyProgramLike as _, type CurrencyFallback as a, quantiteInitiale as a$, type MonnaieInput as a0, type OptionsEncaissement as a1, type PrixAvecEquivalent as a2, type QuantiteInitialeInput as a3, type RecalageInput as a4, type RecapitulatifAffiche as a5, type Rupture as a6, type Saisie as a7, type SaleCurrencyInput as a8, type SaleCurrencyLine as a9, evaluateCredit as aA, frapper as aB, frapperDansLaSaisie as aC, inCart as aD, libelleDuBandeau as aE, libelleDuTaux as aF, lieuDeLArticle as aG, lignesEnRupture as aH, lineGross as aI, looseQuantityOf as aJ, loyaltyDiscount as aK, loyaltyEarned as aL, manqueAffiche as aM, maxGlobalDiscount as aN, maxLoyaltyAmount as aO, maxUsableCredit as aP, monnaieARendre as aQ, montantApresBasculeDevise as aR, montantExigible as aS, motifDuVerrou as aT, motifIndisponibleAuComptoir as aU, motifStockInconnu as aV, motifsEncaissement as aW, packagingFactorOf as aX, panierServable as aY, prixAvecEquivalent as aZ, quantiteApresRescan as a_, type SaleCurrencyTotals as aa, type SaleItemPayload as ab, type SalePayload as ac, type SalePayloadInput as ad, type SalePaymentPayload as ae, type SaleTender as af, type ScanDansLaSaisie as ag, type StockedProductLike as ah, type TenderLike as ai, type TotalParDevise as aj, type VerdictAjout as ak, addableBase as al, addableChannels as am, addableLoose as an, addableSealed as ao, basculerCanal as ap, basketTotals as aq, buildSalePayload as ar, cagnotteVersPrincipale as as, canalParDefaut as at, candidatsDuScan as au, deviseEquivalente as av, deviseNonActive as aw, devisesAffichables as ax, estLeMemeArticle as ay, etatDeLaCarte as az, type CurrencyInfo as b, recalerReglement as b0, recapitulatifAffiche as b1, rescanAuRepos as b2, saisieDeQuantite as b3, saleCurrencyTotals as b4, tendersIn as b5, totalInSaleCurrency as b6, totauxParDevise as b7, verifierAjout as b8, versActive as b9, versActiveSansDepasser as ba, type CurrencyTable as c, MIN_QUANTITY as d, MONEY_EPS as e, type MoneyHelpers as f, type OrganizationCurrencyLike as g, type Packaging as h, QUANTITY_INTEGER_DIGITS as i, availableBase as j, availableSplit as k, createCurrencyTable as l, createMoneyHelpers as m, formatPackaged as n, formatPackagedDifference as o, formatPackagedSplit as p, formatQuantity as q, formatUnitQuantity as r, getPackaging as s, index as t, r2 as u, remainingChannels as v, roundQuantity as w, splitPackaged as x, toBaseQuantity as y, type ArticleDeCarte as z };
+export { type LoyaltyProgramLike as $, type AffichageEnDevise as A, type BasculeDeviseInput as B, type ChannelAvailability as C, type BasketInput as D, type BasketLine as E, type BasketProduct as F, type BasketTotals as G, type CanalQuantite as H, type CauseAjout as I, type CauseRefusEncaissement as J, type CreditCustomerLike as K, type CreditVerdict as L, MAX_QUANTITY as M, DOUCHETTE_AU_REPOS as N, type OrganizationCurrency as O, type PackagedProductLike as P, QUANTITY_DECIMALS as Q, ECART_ENTREE_MAX_MS as R, type StockCounters as S, ECART_MAX_MS as T, type EtatDeStock as U, type EtatDouchette as V, type EtatQuantite as W, type EtatRescan as X, type ExigibleInput as Y, LONGUEUR_MIN as Z, type LigneStockee as _, type CurrencyFallback as a, prixAvecEquivalent as a$, type ModeReglement as a0, type MonnaieInput as a1, type OptionsEncaissement as a2, type PrixAvecEquivalent as a3, type QuantiteInitialeInput as a4, type RecalageInput as a5, type RecapitulatifAffiche as a6, type Rupture as a7, type Saisie as a8, type SaleCurrencyInput as a9, etatDeLaCarte as aA, evaluateCredit as aB, frapper as aC, frapperDansLaSaisie as aD, inCart as aE, libelleDuBandeau as aF, libelleDuTaux as aG, lieuDeLArticle as aH, lignesEnRupture as aI, lineGross as aJ, looseQuantityOf as aK, loyaltyDiscount as aL, loyaltyEarned as aM, manqueAffiche as aN, maxGlobalDiscount as aO, maxLoyaltyAmount as aP, maxUsableCredit as aQ, monnaieARendre as aR, montantApresBasculeDevise as aS, montantExigible as aT, motifDuVerrou as aU, motifIndisponibleAuComptoir as aV, motifPerime as aW, motifStockInconnu as aX, motifsEncaissement as aY, packagingFactorOf as aZ, panierServable as a_, type SaleCurrencyLine as aa, type SaleCurrencyTotals as ab, type SaleItemPayload as ac, type SalePayload as ad, type SalePayloadInput as ae, type SalePaymentPayload as af, type SaleTender as ag, type ScanDansLaSaisie as ah, type StockedProductLike as ai, type TenderLike as aj, type TotalParDevise as ak, type VerdictAjout as al, addableBase as am, addableChannels as an, addableLoose as ao, addableSealed as ap, basculerCanal as aq, basketTotals as ar, buildSalePayload as as, cagnotteVersPrincipale as at, canalParDefaut as au, candidatsDuScan as av, deviseEquivalente as aw, deviseNonActive as ax, devisesAffichables as ay, estLeMemeArticle as az, type CurrencyInfo as b, quantiteApresRescan as b0, quantiteInitiale as b1, quantitePerimee as b2, recalerReglement as b3, recapitulatifAffiche as b4, rescanAuRepos as b5, saisieDeQuantite as b6, saleCurrencyTotals as b7, stockVendable as b8, tendersIn as b9, totalInSaleCurrency as ba, totauxParDevise as bb, verifierAjout as bc, versActive as bd, versActiveSansDepasser as be, type CurrencyTable as c, MIN_QUANTITY as d, MONEY_EPS as e, type MoneyHelpers as f, type OrganizationCurrencyLike as g, type Packaging as h, QUANTITY_INTEGER_DIGITS as i, availableBase as j, availableSplit as k, createCurrencyTable as l, createMoneyHelpers as m, formatPackaged as n, formatPackagedDifference as o, formatPackagedSplit as p, formatQuantity as q, formatUnitQuantity as r, getPackaging as s, index as t, r2 as u, remainingChannels as v, roundQuantity as w, splitPackaged as x, toBaseQuantity as y, type ArticleDeCarte as z };

@@ -1,4 +1,4 @@
-export { C as ChannelAvailability, a as CurrencyFallback, b as CurrencyInfo, c as CurrencyTable, M as MAX_QUANTITY, d as MIN_QUANTITY, e as MONEY_EPS, f as MoneyHelpers, O as OrganizationCurrency, g as OrganizationCurrencyLike, P as PackagedProductLike, h as Packaging, Q as QUANTITY_DECIMALS, i as QUANTITY_INTEGER_DIGITS, S as StockCounters, j as availableBase, k as availableSplit, l as createCurrencyTable, m as createMoneyHelpers, n as formatPackaged, o as formatPackagedDifference, p as formatPackagedSplit, q as formatQuantity, r as formatUnitQuantity, s as getPackaging, t as pos, u as r2, v as remainingChannels, w as roundQuantity, x as splitPackaged, y as toBaseQuantity } from './index-BXKmEbB1.js';
+export { C as ChannelAvailability, a as CurrencyFallback, b as CurrencyInfo, c as CurrencyTable, M as MAX_QUANTITY, d as MIN_QUANTITY, e as MONEY_EPS, f as MoneyHelpers, O as OrganizationCurrency, g as OrganizationCurrencyLike, P as PackagedProductLike, h as Packaging, Q as QUANTITY_DECIMALS, i as QUANTITY_INTEGER_DIGITS, S as StockCounters, j as availableBase, k as availableSplit, l as createCurrencyTable, m as createMoneyHelpers, n as formatPackaged, o as formatPackagedDifference, p as formatPackagedSplit, q as formatQuantity, r as formatUnitQuantity, s as getPackaging, t as pos, u as r2, v as remainingChannels, w as roundQuantity, x as splitPackaged, y as toBaseQuantity } from './index-CKyrFyUO.js';
 export { i as receipt } from './index-tCdb6whH.js';
 
 /**
@@ -925,4 +925,69 @@ declare function proposerCreation(resultat: {
 /** La phrase d'un article non disponible dans un entrepôt nommé. */
 declare function motifIndisponible(nomArticle: string, nomEntrepot?: string | null): string;
 
-export { AUCUN_ENTREPOT_CHOISI, CHOIX_JOURNEE_VIDE, CHOIX_TOUS, type ChampsJournee, type ChoixJournee, type Conversion, type CountryOption, type CurrencyOption, DEFAULT_COUNTRY, type DefautPerimetre, type EntrepotDuMembre, LIBELLES_CASES_PERIMETRE, LIBELLES_VERROU_PERIMETRE, LIBELLE_TOUS_ENTREPOTS, LIBELLE_TOUS_UTILISATEURS, LIBELLE_TOUTE_L_EQUIPE, type LectureNombre, type ManageableRole, type Margin, type MembrePerimetre, type MotifRefus, type MotifVerrouPerimetre, NATURES_DEPENSE, NATURE_CHARGE, NNBSP, type NatureDepense, type NaturePerimetre, PAS_DISPONIBLE_ICI, PERMISSION_GERER_ASSORTIMENT, PERMISSION_VOIR_TOUT, PORTEE_MOI, type PorteeJournee, ROLE_HIERARCHY, ROLE_LABELS, type Role, SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, type UserPermissions, afficheFiltreEntrepot, afficheFiltreUtilisateur, afficheFiltresDeLaJournee, afficheFiltresPerimetre, basculerEntrepot, basculerTout, blendedUnitCost, canManageRole, caseConsulterTousUtile, caseVoirToutUtile, casseDeTitre, champsDeLaJournee, choixEntrepotRecevable, cochesInitiales, computeMargin, convertirSaisie, daysLate, defaultCountryForCurrency, defautDuPerimetre, dueDateLabel, effetDeLaNature, entrepotsActionnables, entrepotsGerables, entrepotsLisibles, estBorneParAuteur, estUneCharge, formatDate, formatDateFr, formatDateTime, formatDateTimeFr, formatDecimal, formatFixedFr, formatNumber, formatNumberFr, formatPercent, formatPrice, formatPriceValue, formatTimeFr, getCountryByValue, getCurrencyByCode, getCurrencyName, getCurrencySymbol, getDefaultCurrency, hasAllPermissions, hasAnyPermission, hasPermission, isAtLeastRole, isOverdue, isRole, libelleDeLaPortee, libelleDefautEntrepot, libelleDefautUtilisateur, libelleEntrepotVide, libelleNature, libelleToutSelectionner, libelleUtilisateurVide, lireNature, lireNombre, litTousLesEntrepots, membreDepuisPermissions, monthLong, monthShort, montrerConversion, motifIndisponible, natureAEnvoyer, packageEquivalent, parametresDeLaJournee, parametresDuChoix, peutGererAssortiment, peutGererIci, pluralizeUnit, porteeDeLaJournee, proposeSoiMeme, proposeTousLesEntrepots, proposeTousLesUtilisateurs, proposeTouteLEquipe, proposerCreation, retailEquivalent, setDefaultCurrency, toutCoche, verrouEntrepot, verrouUtilisateur, weekdayLong };
+/**
+ * Les dates de péremption, lues pareil sur le back-office et sur le terminal.
+ *
+ * ┌──────────────────────────────────────────────────────────────────────────┐
+ * │ AUCUN `Date` ICI, ET C'EST TOUT L'INTÉRÊT DU MODULE.                    │
+ * │                                                                          │
+ * │ Une date de péremption est un JOUR (« 2026-12-31 »), jamais un instant. │
+ * │ `new Date("2026-12-31")` la lit à minuit UTC : à l'ouest de Greenwich,  │
+ * │ elle devient la VEILLE, et un lot y serait annoncé périmé un jour trop  │
+ * │ tôt. Tout se fait ici sur des chaînes ISO et sur un compte de jours      │
+ * │ entier, sans fuseau. L'appelant fournit « aujourd'hui » au jour LOCAL    │
+ * │ du marchand.                                                             │
+ * └──────────────────────────────────────────────────────────────────────────┘
+ *
+ * Les valeurs d'état sont CELLES DU SERVEUR (`StockBatchSerializer.etat`,
+ * `?etat=`) : `perime`, `bientot`, `ok`, `sans_date`. Un lot daté d'AUJOURD'HUI
+ * n'est pas périmé : il l'est le lendemain.
+ */
+/** « Prévenir N jours avant », quand l'établissement n'a rien réglé. */
+declare const FENETRE_PAR_DEFAUT = 30;
+type EtatPeremption = "perime" | "bientot" | "ok" | "sans_date";
+declare const ETATS_PEREMPTION: readonly EtatPeremption[];
+declare const LIBELLES_ETAT_PEREMPTION: Readonly<Record<EtatPeremption, string>>;
+/**
+ * Le rang d'un jour civil (jours depuis le 1970-01-01), en arithmétique
+ * entière : l'algorithme « days from civil » de Howard Hinnant.
+ */
+declare function rangDuJour(iso: string): number | null;
+/** Jours qui séparent `aujourdhui` de la péremption (négatif : déjà passée). */
+declare function joursRestants(peremption: string, aujourdhui: string): number | null;
+/** L'état d'un lot, au jour du marchand et à la fenêtre de l'établissement. */
+declare function etatPeremption(peremption: string | null | undefined, aujourdhui: string, jours?: number): EtatPeremption;
+/** « 31/12/2026 », lu depuis la chaîne ISO, sans passer par une heure. */
+declare function dateFrDuJour(iso: string | null | undefined): string;
+/** « expire dans 12 jours », « périmé depuis hier »... */
+declare function phraseJoursRestants(reste: number): string;
+declare const MESSAGE_DATE_REQUISE = "Cet article est p\u00E9rissable : indiquez sa date de p\u00E9remption.";
+declare const MESSAGE_DATE_PASSEE = "Cette date de p\u00E9remption est d\u00E9j\u00E0 pass\u00E9e : une marchandise p\u00E9rim\u00E9e ne s'entre pas en stock.";
+interface RefusDeDate {
+    code: "date_peremption_requise" | "date_peremption_passee";
+    message: string;
+}
+/**
+ * La règle d'ENTRÉE, miroir de `peremption.refus_de_date` du serveur : un
+ * article périssable exige sa date, jamais antérieure au jour de l'acte.
+ *
+ * ⚠ Elle ne vaut que pour une entrée. Renseigner les dates d'une marchandise
+ * déjà en rayon ou corriger un lot accepte une date passée : on constate.
+ */
+declare function exigerDatePeremption(options: {
+    perissable: boolean;
+    peremption: string | null | undefined;
+    aujourdhui: string;
+}): RefusDeDate | null;
+interface LigneDatation {
+    peremption: string | null | undefined;
+    quantite: number;
+}
+/**
+ * « Renseigner les dates » : chaque ligne porte une date et une quantité
+ * positive, et le tout ne dépasse pas la part sans date. Rend la phrase du
+ * premier refus, ou `null`.
+ */
+declare function verifierDatation(lignes: LigneDatation[], sansDate: number): string | null;
+
+export { AUCUN_ENTREPOT_CHOISI, CHOIX_JOURNEE_VIDE, CHOIX_TOUS, type ChampsJournee, type ChoixJournee, type Conversion, type CountryOption, type CurrencyOption, DEFAULT_COUNTRY, type DefautPerimetre, ETATS_PEREMPTION, type EntrepotDuMembre, type EtatPeremption, FENETRE_PAR_DEFAUT, LIBELLES_CASES_PERIMETRE, LIBELLES_ETAT_PEREMPTION, LIBELLES_VERROU_PERIMETRE, LIBELLE_TOUS_ENTREPOTS, LIBELLE_TOUS_UTILISATEURS, LIBELLE_TOUTE_L_EQUIPE, type LectureNombre, type LigneDatation, MESSAGE_DATE_PASSEE, MESSAGE_DATE_REQUISE, type ManageableRole, type Margin, type MembrePerimetre, type MotifRefus, type MotifVerrouPerimetre, NATURES_DEPENSE, NATURE_CHARGE, NNBSP, type NatureDepense, type NaturePerimetre, PAS_DISPONIBLE_ICI, PERMISSION_GERER_ASSORTIMENT, PERMISSION_VOIR_TOUT, PORTEE_MOI, type PorteeJournee, ROLE_HIERARCHY, ROLE_LABELS, type RefusDeDate, type Role, SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, type UserPermissions, afficheFiltreEntrepot, afficheFiltreUtilisateur, afficheFiltresDeLaJournee, afficheFiltresPerimetre, basculerEntrepot, basculerTout, blendedUnitCost, canManageRole, caseConsulterTousUtile, caseVoirToutUtile, casseDeTitre, champsDeLaJournee, choixEntrepotRecevable, cochesInitiales, computeMargin, convertirSaisie, dateFrDuJour, daysLate, defaultCountryForCurrency, defautDuPerimetre, dueDateLabel, effetDeLaNature, entrepotsActionnables, entrepotsGerables, entrepotsLisibles, estBorneParAuteur, estUneCharge, etatPeremption, exigerDatePeremption, formatDate, formatDateFr, formatDateTime, formatDateTimeFr, formatDecimal, formatFixedFr, formatNumber, formatNumberFr, formatPercent, formatPrice, formatPriceValue, formatTimeFr, getCountryByValue, getCurrencyByCode, getCurrencyName, getCurrencySymbol, getDefaultCurrency, hasAllPermissions, hasAnyPermission, hasPermission, isAtLeastRole, isOverdue, isRole, joursRestants, libelleDeLaPortee, libelleDefautEntrepot, libelleDefautUtilisateur, libelleEntrepotVide, libelleNature, libelleToutSelectionner, libelleUtilisateurVide, lireNature, lireNombre, litTousLesEntrepots, membreDepuisPermissions, monthLong, monthShort, montrerConversion, motifIndisponible, natureAEnvoyer, packageEquivalent, parametresDeLaJournee, parametresDuChoix, peutGererAssortiment, peutGererIci, phraseJoursRestants, pluralizeUnit, porteeDeLaJournee, proposeSoiMeme, proposeTousLesEntrepots, proposeTousLesUtilisateurs, proposeTouteLEquipe, proposerCreation, rangDuJour, retailEquivalent, setDefaultCurrency, toutCoche, verifierDatation, verrouEntrepot, verrouUtilisateur, weekdayLong };

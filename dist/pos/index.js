@@ -41,6 +41,7 @@ import {
   montantExigible,
   motifDuVerrou,
   motifIndisponibleAuComptoir,
+  motifPerime,
   motifStockInconnu,
   motifsEncaissement,
   packagingFactorOf,
@@ -48,19 +49,21 @@ import {
   prixAvecEquivalent,
   quantiteApresRescan,
   quantiteInitiale,
+  quantitePerimee,
   r2,
   recalerReglement,
   recapitulatifAffiche,
   rescanAuRepos,
   saisieDeQuantite,
   saleCurrencyTotals,
+  stockVendable,
   tendersIn,
   totalInSaleCurrency,
   totauxParDevise,
   verifierAjout,
   versActive,
   versActiveSansDepasser
-} from "../chunk-FBVQSUJN.js";
+} from "../chunk-OKTDZ6H6.js";
 import "../chunk-B5W4KJNN.js";
 import "../chunk-PZ5AY32C.js";
 export {
@@ -106,6 +109,7 @@ export {
   montantExigible,
   motifDuVerrou,
   motifIndisponibleAuComptoir,
+  motifPerime,
   motifStockInconnu,
   motifsEncaissement,
   packagingFactorOf,
@@ -113,12 +117,14 @@ export {
   prixAvecEquivalent,
   quantiteApresRescan,
   quantiteInitiale,
+  quantitePerimee,
   r2,
   recalerReglement,
   recapitulatifAffiche,
   rescanAuRepos,
   saisieDeQuantite,
   saleCurrencyTotals,
+  stockVendable,
   tendersIn,
   totalInSaleCurrency,
   totauxParDevise,

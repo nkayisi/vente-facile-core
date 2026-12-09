@@ -47,6 +47,13 @@ export interface StockedProductLike {
   stock_packages?: number | string | null;
   /** Unités hors emballage. `null` : partage non renseigné. */
   stock_loose?: number | string | null;
+  /**
+   * Quantité des lots PÉRIMÉS dans l'entrepôt de la caisse, en unité de
+   * détail. Elle reste dans le rayon et dans `stock_quantity`, mais ne se vend
+   * pas : le serveur la refuse (`lot_perime`). Absente ou `null` : aucune
+   * réduction (le serveur reste seul juge).
+   */
+  stock_expired?: number | string | null;
 }
 
 const num = (v: string | number | null | undefined): number => {
@@ -65,17 +72,35 @@ export function inCart(lines: BasketLine[], productId: string): number {
 }
 
 /**
+ * Ce qui est périmé dans le stock affiché, borné à ce stock : un lot ne peut
+ * pas retirer plus que ce que le rayon porte.
+ */
+export function quantitePerimee(product: StockedProductLike): number {
+  const perime = num(product.stock_expired);
+  if (perime <= 0) return 0;
+  return roundQuantity(Math.min(perime, Math.max(0, num(product.stock_quantity))));
+}
+
+/** Le stock qui se VEND : le disponible moins ce qui est périmé. */
+export function stockVendable(product: StockedProductLike): number {
+  return roundQuantity(Math.max(0, num(product.stock_quantity) - quantitePerimee(product)));
+}
+
+/**
  * Quantité encore ajoutable, en unité de détail.
  *
  * `null` signifie AUCUNE BORNE : le stock n'est pas suivi. Le serveur applique
  * la même règle.
+ *
+ * ⚠ Seul le TOTAL perd le périmé : les canaux scellé / vrac restent physiques,
+ * comme au serveur, qui ne sait pas dans quel canal dort un lot.
  */
 export function addableBase(
   product: StockedProductLike,
   lines: BasketLine[]
 ): number | null {
   if (!product.track_inventory) return null;
-  return Math.max(0, num(product.stock_quantity) - inCart(lines, product.id));
+  return Math.max(0, stockVendable(product) - inCart(lines, product.id));
 }
 
 /**
@@ -145,8 +170,13 @@ export interface Saisie {
   loose: number;
 }
 
+/** Pourquoi une saisie ne passe pas. `null` quand elle passe. */
+export type CauseAjout = "quantite" | "maximum" | "perime" | "rupture" | "scelles";
+
 export interface VerdictAjout {
   ok: boolean;
+  /** La cause du refus, pour qui doit la distinguer (l'encaissement). */
+  cause: CauseAjout | null;
   /** Quantité totale en unité de détail, miroir de `PackagingService.to_base`. */
   quantity: number;
   packageQuantity: number;
@@ -187,7 +217,7 @@ export function verifierAjout(
   const base = { quantity, packageQuantity: packages };
 
   if (quantity < MIN_QUANTITY) {
-    return { ...base, ok: false, raison: "Indiquez une quantité." };
+    return { ...base, ok: false, cause: "quantite", raison: "Indiquez une quantité." };
   }
 
   // La borne haute est celle du serveur. Sans elle, le refus arrive en 400 sur
@@ -196,6 +226,7 @@ export function verifierAjout(
     return {
       ...base,
       ok: false,
+      cause: "maximum",
       raison: `Quantité trop grande : au plus ${formatQuantity(MAX_QUANTITY)}.`,
     };
   }
@@ -204,9 +235,22 @@ export function verifierAjout(
   const borne = addableBase(product, lines);
   if (borne !== null && quantity > borne) {
     const total = num(product.stock_quantity);
+    // ⚠ LE MANQUE PHYSIQUE PASSE AVANT LE PÉRIMÉ, comme au serveur : dire
+    // « périmé » à qui n'a simplement pas la marchandise l'enverrait la
+    // chercher dans le rayon.
+    const perime = quantitePerimee(product);
+    if (perime > 0 && quantity + dejaAuPanier <= total) {
+      return {
+        ...base,
+        ok: false,
+        cause: "perime",
+        raison: motifPerime(nom, perime, stockVendable(product)),
+      };
+    }
     return {
       ...base,
       ok: false,
+      cause: "rupture",
       raison:
         dejaAuPanier > 0
           ? `Stock insuffisant pour ${nom} : ${formatQuantity(total)} en stock, ${formatQuantity(dejaAuPanier)} déjà au panier.`
@@ -237,6 +281,7 @@ export function verifierAjout(
       return {
         ...base,
         ok: false,
+        cause: "scelles",
         raison: `Il ne reste que ${formatQuantity(scelles)} ${mot}${
           scelles > 1 ? "s" : ""
         } en scellé pour ${nom}.`,
@@ -244,7 +289,19 @@ export function verifierAjout(
     }
   }
 
-  return { ...base, ok: true, raison: null };
+  return { ...base, ok: true, cause: null, raison: null };
+}
+
+/**
+ * Une marchandise périmée ne se vend pas, et la phrase dit combien se vend
+ * encore. Invariable : « 1 », « 0,5 » ou « 3 » se lisent tous devant « en
+ * stock périmé ».
+ */
+export function motifPerime(nomArticle: string, perime: number, vendable: number): string {
+  return (
+    `${nomArticle} : ${formatQuantity(perime)} en stock périmé, qui ne se vend pas. ` +
+    `Vendable : ${formatQuantity(vendable)}.`
+  );
 }
 
 /** Une ligne du panier dont le produit porte ses compteurs de stock. */
@@ -253,7 +310,12 @@ export interface LigneStockee extends BasketLine {
 }
 
 /** Pourquoi une ligne ne s'encaisse pas, dans l'ORDRE DU SERVEUR. */
-export type CauseRefusEncaissement = "verrou" | "indisponible" | "stock-inconnu" | "rupture";
+export type CauseRefusEncaissement =
+  | "verrou"
+  | "indisponible"
+  | "stock-inconnu"
+  | "perime"
+  | "rupture";
 
 /** Ce qui empêche une ligne d'être encaissée. */
 export interface Rupture {
@@ -332,7 +394,8 @@ const stockInconnu = (p: StockedProductLike): boolean =>
  * │ encaisser au-delà de son disponible.                                     │
  * └──────────────────────────────────────────────────────────────────────────┘
  *
- * ⚠ ORDRE : VERROU, PUIS ASSORTIMENT, PUIS STOCK.
+ * ⚠ ORDRE : VERROU, PUIS ASSORTIMENT, PUIS STOCK INCONNU, PUIS PÉRIMÉ, PUIS
+ * RUPTURE.
  *
  * ⚠ LE VERROU PASSE AVANT LE STOCK, comme chez le serveur, qui refuse les
  * produits bloqués avant de regarder les quantités : dire « stock
@@ -382,7 +445,11 @@ export function lignesEnRupture(
       ruptures.push({ ...base, cause: "stock-inconnu", raison: motifStockInconnu(name) });
       return;
     }
-    ruptures.push({ ...base, cause: "rupture", raison: verdict.raison });
+    ruptures.push({
+      ...base,
+      cause: verdict.cause === "perime" ? "perime" : "rupture",
+      raison: verdict.raison,
+    });
   });
 
   return ruptures;

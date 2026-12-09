@@ -184,3 +184,41 @@ describe("Lignes en rupture", () => {
     expect(panierServable([])).toBe(true);
   });
 });
+
+describe("le périmé ne se vend pas", () => {
+  const lait: StockedProductLike = {
+    id: "p3",
+    name: "Lait",
+    track_inventory: true,
+    stock_quantity: 10,
+    stock_packages: null,
+    stock_loose: null,
+    stock_expired: 6,
+  };
+
+  it("le vendable passe", () => {
+    expect(panierServable([ligne(lait, 4)])).toBe(true);
+  });
+
+  it("au-delà du vendable, la ligne est PÉRIMÉE, pas en rupture", () => {
+    const [r] = lignesEnRupture([ligne(lait, 5)]);
+    expect(r.cause).toBe("perime");
+    expect(r.raison).toContain("périmé");
+    expect(r.raison).toContain("Vendable : 4");
+  });
+
+  it("au-delà du stock physique, c'est une rupture", () => {
+    expect(lignesEnRupture([ligne(lait, 11)])[0].cause).toBe("rupture");
+  });
+
+  it("le verrou passe avant le périmé", () => {
+    const verrous = new Map([["p3", "INV-1"]]);
+    expect(lignesEnRupture([ligne(lait, 5)], { verrous })[0].cause).toBe("verrou");
+  });
+
+  it("un périmé plus grand que le stock ne rend pas un vendable négatif", () => {
+    const [r] = lignesEnRupture([ligne({ ...lait, stock_expired: 40 }, 1)]);
+    expect(r.cause).toBe("perime");
+    expect(r.raison).toContain("Vendable : 0");
+  });
+});
