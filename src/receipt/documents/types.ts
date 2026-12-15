@@ -20,6 +20,7 @@ export type DocumentKind =
   | "adjustment"
   | "sale_return"
   | "cash_session"
+  | "cash_count"
   | "expense"
   | "expense_request"
   | "day_report";
@@ -61,10 +62,33 @@ export const DOCUMENT_IDENTITIES: Record<DocumentKind, DocumentIdentity> = {
     numberLabel: "Pièce n°",
   },
   sale_return: { band: "BON DE RETOUR", prefix: "RET", numberLabel: "Bon n°" },
+  /**
+   * ⚠ LA CLÔTURE SURVIT AU RETRAIT DES CAISSES, ET SEULEMENT POUR ÊTRE RELUE.
+   *   Aucun écran ne la produit plus : `cash_count` l'a remplacée. Mais les
+   *   terminaux en service ont des Z dans leur `print_jobs`, et une
+   *   réimpression repasse par `buildCashSessionReceipt` : retirer le genre
+   *   maintenant rendrait inréimprimable un ticket déjà rangé, c'est-à-dire
+   *   exactement ce qu'un caissier vient chercher quand il a perdu son
+   *   papier. Elle part avec les tables, quand le parc est passé.
+   */
   cash_session: {
     band: "CLÔTURE DE CAISSE (Z)",
     prefix: "CZ",
     numberLabel: "Ticket n°",
+  },
+  /**
+   * Le comptage : un constat, pas une clôture.
+   *
+   * Son sous-titre ne dit pas ce qu'il n'est pas, il dit son PÉRIMÈTRE, qui
+   * est la seule chose qu'un lecteur ne devinerait pas : ce papier ne couvre
+   * pas le tiroir entier, mais ce que le compteur y a fait entrer. Deux
+   * comptages du même tiroir par deux vendeurs ne se contredisent donc pas.
+   */
+  cash_count: {
+    band: "COMPTAGE DE CAISSE",
+    sub: "Constat sur les encaissements du compteur",
+    prefix: "CPT",
+    numberLabel: "Comptage n°",
   },
   expense: { band: "REÇU DE DÉPENSE", prefix: "DEP", numberLabel: "Reçu n°" },
   // Même numéro que le reçu qui suivra au paiement : c'est la même dépense,

@@ -1,4 +1,11 @@
 import {
+  SUPPORTED_CURRENCIES,
+  getCurrencyByCode,
+  getCurrencyName,
+  getCurrencySymbol,
+  receipt_exports
+} from "./chunk-B4CWBW4V.js";
+import {
   MAX_QUANTITY,
   MIN_QUANTITY,
   MONEY_EPS,
@@ -41,14 +48,7 @@ import {
   splitPackaged,
   toBaseQuantity,
   weekdayLong
-} from "./chunk-OKTDZ6H6.js";
-import {
-  SUPPORTED_CURRENCIES,
-  getCurrencyByCode,
-  getCurrencyName,
-  getCurrencySymbol,
-  receipt_exports
-} from "./chunk-BSDTYYIF.js";
+} from "./chunk-MBYRXVCV.js";
 import {
   pluralizeUnit
 } from "./chunk-B5W4KJNN.js";
@@ -610,7 +610,56 @@ function verifierDatation(lignes, sansDate) {
   }
   return null;
 }
+
+// src/comptage.ts
+function arrondir(montant, decimales) {
+  const facteur = 10 ** decimales;
+  const arrondi = Math.round(montant * facteur) / facteur;
+  return arrondi === 0 ? 0 : arrondi;
+}
+function ecartDeComptage(ligne, decimales) {
+  if (ligne.counted === null || !Number.isFinite(ligne.counted)) {
+    return { ...ligne, counted: null, difference: null, significatif: false };
+  }
+  const difference = arrondir(
+    ligne.counted - ligne.expected,
+    decimales(ligne.currency)
+  );
+  return {
+    ...ligne,
+    difference,
+    // Déjà arrondie à l'unité physique, la différence est un multiple exact de
+    // celle-ci : `MONEY_EPS` n'absorbe donc que le bruit flottant résiduel, et
+    // c'est la tolérance que le comptoir oppose déjà au même couple de
+    // montants. Un seuil écrit ici en dur s'en écarterait un jour.
+    significatif: Math.abs(difference) > MONEY_EPS
+  };
+}
+function ecartsDuComptage(lignes, decimales) {
+  return lignes.map((l) => ecartDeComptage(l, decimales));
+}
+function devisesEnEcart(ecarts) {
+  return ecarts.filter((e) => e.significatif).map((e) => e.currency);
+}
+function noteRequise(ecarts) {
+  return ecarts.some((e) => e.significatif);
+}
+var NOTE_REQUISE = "Une note explicative est obligatoire lorsque le comptage diff\xE8re du solde attendu.";
+var AUCUN_COMPTAGE = "Comptez au moins une devise avant d'enregistrer.";
+function motifDeRefus(ecarts, note) {
+  if (!ecarts.some((e) => e.counted !== null)) return AUCUN_COMPTAGE;
+  if (noteRequise(ecarts) && note.trim() === "") return NOTE_REQUISE;
+  return null;
+}
+function entrepotsDuComptage(affectes, choisi) {
+  if (choisi && affectes.includes(choisi)) return [choisi];
+  return [...affectes];
+}
+function choixDentrepotOffert(affectes) {
+  return affectes.length > 1;
+}
 export {
+  AUCUN_COMPTAGE,
   AUCUN_ENTREPOT_CHOISI,
   CHOIX_JOURNEE_VIDE,
   CHOIX_TOUS,
@@ -631,6 +680,7 @@ export {
   NATURES_DEPENSE,
   NATURE_CHARGE,
   NNBSP,
+  NOTE_REQUISE,
   PAS_DISPONIBLE_ICI,
   PERMISSION_GERER_ASSORTIMENT,
   PERMISSION_VOIR_TOUT,
@@ -655,6 +705,7 @@ export {
   caseVoirToutUtile,
   casseDeTitre,
   champsDeLaJournee,
+  choixDentrepotOffert,
   choixEntrepotRecevable,
   cochesInitiales,
   computeMargin,
@@ -665,9 +716,13 @@ export {
   daysLate,
   defaultCountryForCurrency,
   defautDuPerimetre,
+  devisesEnEcart,
   dueDateLabel,
+  ecartDeComptage,
+  ecartsDuComptage,
   effetDeLaNature,
   entrepotsActionnables,
+  entrepotsDuComptage,
   entrepotsGerables,
   entrepotsLisibles,
   estBorneParAuteur,
@@ -718,8 +773,10 @@ export {
   monthLong,
   monthShort,
   montrerConversion,
+  motifDeRefus,
   motifIndisponible,
   natureAEnvoyer,
+  noteRequise,
   packageEquivalent,
   parametresDeLaJournee,
   parametresDuChoix,

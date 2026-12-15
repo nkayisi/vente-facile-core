@@ -297,7 +297,7 @@ declare function footerBlocks(chrome: ReceiptChrome, defaultLines: string[]): Bl
  * Chaque document porte désormais le même dispositif : un bandeau en vidéo
  * inversée sous l'en-tête, et un numéro préfixé par type.
  */
-type DocumentKind = "sale" | "credit_sale" | "proforma" | "debt_payment" | "advance" | "adjustment" | "sale_return" | "cash_session" | "expense" | "expense_request" | "day_report";
+type DocumentKind = "sale" | "credit_sale" | "proforma" | "debt_payment" | "advance" | "adjustment" | "sale_return" | "cash_session" | "cash_count" | "expense" | "expense_request" | "day_report";
 interface DocumentIdentity {
     /** Texte du bandeau inversé. */
     band: string;
@@ -575,6 +575,63 @@ interface ExpenseRequestData extends BaseDocumentData {
 declare function buildExpenseRequest(data: ExpenseRequestData): Block[];
 
 /**
+ * Ticket de comptage de caisse : ce qu'on remet après avoir compté le tiroir.
+ *
+ * ┌──────────────────────────────────────────────────────────────────────────┐
+ * │ IL REMPLACE LE Z, ET IL N'EN EST PAS UN.                                 │
+ * │                                                                          │
+ * │ Le Z arrêtait une session : il portait un fond d'ouverture, une heure    │
+ * │ d'ouverture, une heure de fermeture et les ventes de la session. Un      │
+ * │ comptage n'ouvre ni ne ferme rien : il dit, à un instant, ce que le      │
+ * │ livre annonce et ce que le compteur a trouvé. Ces quatre lignes          │
+ * │ disparaissent donc, et il ne reste que l'écart - qui est tout l'objet.   │
+ * └──────────────────────────────────────────────────────────────────────────┘
+ *
+ * ⚠ LE PÉRIMÈTRE EST SUR LE PAPIER, ET IL DOIT Y ÊTRE. Le comptage porte sur
+ *   les mouvements dont le compteur est l'AUTEUR, dans les dépôts qu'il sert :
+ *   deux vendeurs d'un même tiroir rendent donc deux papiers aux chiffres
+ *   différents, et sans la mention du périmètre ils se liraient comme une
+ *   contradiction. C'est aussi ce qui permet de rapprocher ce ticket du livre
+ *   de caisse, qui lui donne la vue d'ensemble du dépôt.
+ */
+
+/**
+ * Une ligne par devise. Jamais de total inter-devises : additionner des francs
+ * et des dollars dans un scalaire est la faute que le projet a corrigée
+ * partout ailleurs, et un ticket de caisse est le pire endroit pour la refaire.
+ */
+interface CashCountCurrencyLine {
+    currency: string;
+    /** Ce que le livre de caisse annonce pour le périmètre compté. */
+    expected: number;
+    /** Ce qui a été trouvé dans le tiroir. `null` : devise non comptée. */
+    counted: number | null;
+    /** `counted - expected`, déjà arrondi par `ecartDeComptage`. */
+    difference: number | null;
+}
+interface CashCountReceiptData extends BaseDocumentData {
+    kind: "cash_count";
+    chrome: ReceiptChrome;
+    /**
+     * Les dépôts comptés, NOMMÉS.
+     *
+     * ⚠ Jamais une liste vide muette : un comptage sans dépôt porte sur les
+     *   mouvements d'établissement de son auteur, et le papier doit le dire
+     *   plutôt que de laisser croire à un oubli.
+     */
+    warehouseNames: string[];
+    /** Encaissements par moyen de paiement, déjà libellés avec leur devise. */
+    paymentsSummary?: {
+        method: string;
+        total: string;
+    }[];
+    balances: CashCountCurrencyLine[];
+    /** La note : obligatoire dès qu'une devise présente un écart. */
+    notes?: string;
+}
+declare function buildCashCountReceipt(data: CashCountReceiptData): Block[];
+
+/**
  * Ticket « rapport de la journée » : la lecture de contrôle d'une journée.
  *
  * ┌──────────────────────────────────────────────────────────────────────────┐
@@ -670,6 +727,8 @@ declare function buildDayReport(data: DayReportData): Block[];
 type index_AmountRow = AmountRow;
 type index_BaseDocumentData = BaseDocumentData;
 type index_Block = Block;
+type index_CashCountCurrencyLine = CashCountCurrencyLine;
+type index_CashCountReceiptData = CashCountReceiptData;
 type index_CashSessionCurrencyLine = CashSessionCurrencyLine;
 type index_CashSessionReceiptData = CashSessionReceiptData;
 type index_CurrencyOverride = CurrencyOverride;
@@ -701,6 +760,7 @@ type index_SaleReceiptItem = SaleReceiptItem;
 type index_SaleReceiptPayment = SaleReceiptPayment;
 type index_SpaceSize = SpaceSize;
 type index_Tokens = Tokens;
+declare const index_buildCashCountReceipt: typeof buildCashCountReceipt;
 declare const index_buildCashSessionReceipt: typeof buildCashSessionReceipt;
 declare const index_buildDayReport: typeof buildDayReport;
 declare const index_buildExpenseReceipt: typeof buildExpenseReceipt;
@@ -722,7 +782,7 @@ declare const index_orgHeaderBlocks: typeof orgHeaderBlocks;
 declare const index_symbolOf: typeof symbolOf;
 declare const index_tokensFor: typeof tokensFor;
 declare namespace index {
-  export { type index_AmountRow as AmountRow, type index_BaseDocumentData as BaseDocumentData, type index_Block as Block, type index_CashSessionCurrencyLine as CashSessionCurrencyLine, type index_CashSessionReceiptData as CashSessionReceiptData, type index_CurrencyOverride as CurrencyOverride, type index_CurrencyOverrides as CurrencyOverrides, index_DOCUMENT_IDENTITIES as DOCUMENT_IDENTITIES, index_DUPLICATE_CHIP as DUPLICATE_CHIP, type index_DayReportData as DayReportData, type index_DayReportSale as DayReportSale, type index_DebtData as DebtData, type index_DocumentIdentity as DocumentIdentity, type index_DocumentKind as DocumentKind, type index_ExpenseReceiptData as ExpenseReceiptData, type index_ExpenseRequestData as ExpenseRequestData, index_FONTS as FONTS, type index_FontRole as FontRole, type index_FontSpec as FontSpec, type index_ItemRow as ItemRow, type index_KvRow as KvRow, index_LIGNES_MAX_RAPPORT as LIGNES_MAX_RAPPORT, type index_LoadedLogo as LoadedLogo, type index_LoyaltyData as LoyaltyData, type index_OrgIdentity as OrgIdentity, type index_PaperWidth as PaperWidth, type index_PaymentReceiptData as PaymentReceiptData, type index_ReceiptChrome as ReceiptChrome, type index_RuleWeight as RuleWeight, type index_SaleReceiptData as SaleReceiptData, type index_SaleReceiptItem as SaleReceiptItem, type index_SaleReceiptPayment as SaleReceiptPayment, type index_SpaceSize as SpaceSize, type index_Tokens as Tokens, index_buildCashSessionReceipt as buildCashSessionReceipt, index_buildDayReport as buildDayReport, index_buildExpenseReceipt as buildExpenseReceipt, index_buildExpenseRequest as buildExpenseRequest, index_buildPaymentReceipt as buildPaymentReceipt, index_buildSaleReceipt as buildSaleReceipt, index_compact as compact, index_deaccent as deaccent, index_decimalsOf as decimalsOf, index_footerBlocks as footerBlocks, index_formatAmount as formatAmount, index_formatBare as formatBare, index_formatMoney as formatMoney, index_formatQuantity as formatQuantity, index_formatQuantityWithUnit as formatQuantityWithUnit, index_leading as leading, index_leadingOf as leadingOf, index_orgHeaderBlocks as orgHeaderBlocks, index_symbolOf as symbolOf, index_tokensFor as tokensFor };
+  export { type index_AmountRow as AmountRow, type index_BaseDocumentData as BaseDocumentData, type index_Block as Block, type index_CashCountCurrencyLine as CashCountCurrencyLine, type index_CashCountReceiptData as CashCountReceiptData, type index_CashSessionCurrencyLine as CashSessionCurrencyLine, type index_CashSessionReceiptData as CashSessionReceiptData, type index_CurrencyOverride as CurrencyOverride, type index_CurrencyOverrides as CurrencyOverrides, index_DOCUMENT_IDENTITIES as DOCUMENT_IDENTITIES, index_DUPLICATE_CHIP as DUPLICATE_CHIP, type index_DayReportData as DayReportData, type index_DayReportSale as DayReportSale, type index_DebtData as DebtData, type index_DocumentIdentity as DocumentIdentity, type index_DocumentKind as DocumentKind, type index_ExpenseReceiptData as ExpenseReceiptData, type index_ExpenseRequestData as ExpenseRequestData, index_FONTS as FONTS, type index_FontRole as FontRole, type index_FontSpec as FontSpec, type index_ItemRow as ItemRow, type index_KvRow as KvRow, index_LIGNES_MAX_RAPPORT as LIGNES_MAX_RAPPORT, type index_LoadedLogo as LoadedLogo, type index_LoyaltyData as LoyaltyData, type index_OrgIdentity as OrgIdentity, type index_PaperWidth as PaperWidth, type index_PaymentReceiptData as PaymentReceiptData, type index_ReceiptChrome as ReceiptChrome, type index_RuleWeight as RuleWeight, type index_SaleReceiptData as SaleReceiptData, type index_SaleReceiptItem as SaleReceiptItem, type index_SaleReceiptPayment as SaleReceiptPayment, type index_SpaceSize as SpaceSize, type index_Tokens as Tokens, index_buildCashCountReceipt as buildCashCountReceipt, index_buildCashSessionReceipt as buildCashSessionReceipt, index_buildDayReport as buildDayReport, index_buildExpenseReceipt as buildExpenseReceipt, index_buildExpenseRequest as buildExpenseRequest, index_buildPaymentReceipt as buildPaymentReceipt, index_buildSaleReceipt as buildSaleReceipt, index_compact as compact, index_deaccent as deaccent, index_decimalsOf as decimalsOf, index_footerBlocks as footerBlocks, index_formatAmount as formatAmount, index_formatBare as formatBare, index_formatMoney as formatMoney, index_formatQuantity as formatQuantity, index_formatQuantityWithUnit as formatQuantityWithUnit, index_leading as leading, index_leadingOf as leadingOf, index_orgHeaderBlocks as orgHeaderBlocks, index_symbolOf as symbolOf, index_tokensFor as tokensFor };
 }
 
-export { symbolOf as $, type AmountRow as A, type BaseDocumentData as B, type CashSessionCurrencyLine as C, DOCUMENT_IDENTITIES as D, type ExpenseReceiptData as E, FONTS as F, buildSaleReceipt as G, compact as H, type ItemRow as I, deaccent as J, type KvRow as K, LIGNES_MAX_RAPPORT as L, decimalsOf as M, footerBlocks as N, type OrgIdentity as O, type PaperWidth as P, formatAmount as Q, type ReceiptChrome as R, type SaleReceiptData as S, type Tokens as T, formatBare as U, formatMoney as V, formatQuantity as W, formatQuantityWithUnit as X, leading as Y, leadingOf as Z, orgHeaderBlocks as _, type Block as a, tokensFor as a0, type CashSessionReceiptData as b, type CurrencyOverride as c, type CurrencyOverrides as d, DUPLICATE_CHIP as e, type DayReportData as f, type DayReportSale as g, type DebtData as h, index as i, type DocumentIdentity as j, type DocumentKind as k, type ExpenseRequestData as l, type FontRole as m, type FontSpec as n, type LoadedLogo as o, type LoyaltyData as p, type PaymentReceiptData as q, type RuleWeight as r, type SaleReceiptItem as s, type SaleReceiptPayment as t, type SpaceSize as u, buildCashSessionReceipt as v, buildDayReport as w, buildExpenseReceipt as x, buildExpenseRequest as y, buildPaymentReceipt as z };
+export { leading as $, type AmountRow as A, type BaseDocumentData as B, type CashCountCurrencyLine as C, DOCUMENT_IDENTITIES as D, type ExpenseReceiptData as E, FONTS as F, buildExpenseReceipt as G, buildExpenseRequest as H, type ItemRow as I, buildPaymentReceipt as J, type KvRow as K, LIGNES_MAX_RAPPORT as L, buildSaleReceipt as M, compact as N, type OrgIdentity as O, type PaperWidth as P, deaccent as Q, type ReceiptChrome as R, type SaleReceiptData as S, type Tokens as T, decimalsOf as U, footerBlocks as V, formatAmount as W, formatBare as X, formatMoney as Y, formatQuantity as Z, formatQuantityWithUnit as _, type Block as a, leadingOf as a0, orgHeaderBlocks as a1, symbolOf as a2, tokensFor as a3, type CashCountReceiptData as b, type CashSessionCurrencyLine as c, type CashSessionReceiptData as d, type CurrencyOverride as e, type CurrencyOverrides as f, DUPLICATE_CHIP as g, type DayReportData as h, index as i, type DayReportSale as j, type DebtData as k, type DocumentIdentity as l, type DocumentKind as m, type ExpenseRequestData as n, type FontRole as o, type FontSpec as p, type LoadedLogo as q, type LoyaltyData as r, type PaymentReceiptData as s, type RuleWeight as t, type SaleReceiptItem as u, type SaleReceiptPayment as v, type SpaceSize as w, buildCashCountReceipt as x, buildCashSessionReceipt as y, buildDayReport as z };

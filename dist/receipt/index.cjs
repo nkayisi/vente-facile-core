@@ -24,6 +24,7 @@ __export(receipt_exports, {
   DUPLICATE_CHIP: () => DUPLICATE_CHIP,
   FONTS: () => FONTS,
   LIGNES_MAX_RAPPORT: () => LIGNES_MAX_RAPPORT,
+  buildCashCountReceipt: () => buildCashCountReceipt,
   buildCashSessionReceipt: () => buildCashSessionReceipt,
   buildDayReport: () => buildDayReport,
   buildExpenseReceipt: () => buildExpenseReceipt,
@@ -301,10 +302,33 @@ var DOCUMENT_IDENTITIES = {
     numberLabel: "Pi\xE8ce n\xB0"
   },
   sale_return: { band: "BON DE RETOUR", prefix: "RET", numberLabel: "Bon n\xB0" },
+  /**
+   * ⚠ LA CLÔTURE SURVIT AU RETRAIT DES CAISSES, ET SEULEMENT POUR ÊTRE RELUE.
+   *   Aucun écran ne la produit plus : `cash_count` l'a remplacée. Mais les
+   *   terminaux en service ont des Z dans leur `print_jobs`, et une
+   *   réimpression repasse par `buildCashSessionReceipt` : retirer le genre
+   *   maintenant rendrait inréimprimable un ticket déjà rangé, c'est-à-dire
+   *   exactement ce qu'un caissier vient chercher quand il a perdu son
+   *   papier. Elle part avec les tables, quand le parc est passé.
+   */
   cash_session: {
     band: "CL\xD4TURE DE CAISSE (Z)",
     prefix: "CZ",
     numberLabel: "Ticket n\xB0"
+  },
+  /**
+   * Le comptage : un constat, pas une clôture.
+   *
+   * Son sous-titre ne dit pas ce qu'il n'est pas, il dit son PÉRIMÈTRE, qui
+   * est la seule chose qu'un lecteur ne devinerait pas : ce papier ne couvre
+   * pas le tiroir entier, mais ce que le compteur y a fait entrer. Deux
+   * comptages du même tiroir par deux vendeurs ne se contredisent donc pas.
+   */
+  cash_count: {
+    band: "COMPTAGE DE CAISSE",
+    sub: "Constat sur les encaissements du compteur",
+    prefix: "CPT",
+    numberLabel: "Comptage n\xB0"
   },
   expense: { band: "RE\xC7U DE D\xC9PENSE", prefix: "DEP", numberLabel: "Re\xE7u n\xB0" },
   // Même numéro que le reçu qui suivra au paiement : c'est la même dépense,
@@ -792,6 +816,90 @@ function buildExpenseRequest(data) {
   ]);
 }
 
+// src/receipt/documents/cash-count.ts
+function buildCashCountReceipt(data) {
+  const money = (amount, currency) => formatMoney(amount, currency, data.currencyOverrides);
+  const depots = data.warehouseNames;
+  const info = compact([
+    depots.length === 1 && { label: "D\xE9p\xF4t", value: depots[0] },
+    depots.length > 1 && { label: "D\xE9p\xF4ts", value: depots.join(", ") },
+    depots.length === 0 && { label: "D\xE9p\xF4t", value: "hors d\xE9p\xF4t" }
+  ]);
+  const paiements = data.paymentsSummary ?? [];
+  const currencyBlocks = data.balances.flatMap((line) => {
+    const rows = compact([
+      { label: "Attendu en caisse", value: money(line.expected, line.currency) },
+      line.counted !== null && {
+        label: "Compt\xE9",
+        value: money(line.counted, line.currency),
+        strong: true
+      },
+      // ⚠ NON COMPTÉE N'EST PAS COMPTÉE À ZÉRO. Un tiroir peut n'avoir reçu
+      //   que des francs un jour où personne n'a payé en dollars : écrire
+      //   « Compté 0,00 $ » affirmerait qu'on a regardé et trouvé vide.
+      line.counted === null && { label: "Compt\xE9", value: "non compt\xE9" },
+      line.difference !== null && line.difference !== 0 && {
+        label: line.difference < 0 ? "Manquant" : "Exc\xE9dent",
+        value: money(Math.abs(line.difference), line.currency),
+        strong: true
+      },
+      // Un écart nul ne mérite pas une ligne « Excédent 0,00 » : on le dit en
+      // clair, c'est justement la bonne nouvelle que le responsable cherche.
+      line.difference === 0 && { label: "\xC9cart", value: "aucun" }
+    ]);
+    return [
+      { kind: "space", size: "sm" },
+      { kind: "text", text: line.currency, role: "chip", align: "left" },
+      { kind: "amounts", rows, role: "body" }
+    ];
+  });
+  return compact([
+    ...orgHeaderBlocks(data.chrome),
+    ...identityBlocks(data),
+    ...infoBlocks(data, info, "Compt\xE9 par"),
+    paiements.length > 0 && { kind: "space", size: "sm" },
+    paiements.length > 0 && {
+      kind: "text",
+      text: "Encaissements par moyen",
+      role: "label",
+      align: "left"
+    },
+    paiements.length > 0 && {
+      kind: "amounts",
+      rows: paiements.map((p) => ({ label: p.method, value: p.total })),
+      role: "body"
+    },
+    { kind: "space", size: "sm" },
+    { kind: "rule", weight: "light" },
+    { kind: "text", text: "Comptage par devise", role: "label", align: "left" },
+    ...currencyBlocks,
+    data.notes && { kind: "space", size: "sm" },
+    data.notes && { kind: "rule", weight: "light" },
+    data.notes && {
+      kind: "text",
+      text: "Explication de l'\xE9cart",
+      role: "label",
+      align: "left"
+    },
+    data.notes && {
+      kind: "text",
+      text: data.notes,
+      role: "body",
+      align: "left"
+    },
+    { kind: "space", size: "lg" },
+    { kind: "rule", weight: "hair" },
+    { kind: "text", text: "Compt\xE9 par", role: "legal", align: "left" },
+    { kind: "space", size: "lg" },
+    { kind: "rule", weight: "hair" },
+    { kind: "text", text: "Responsable", role: "legal", align: "left" },
+    ...footerBlocks({ org: data.chrome.org }, [
+      "Constat de caisse, \xE0 conserver.",
+      "Il n'ouvre ni ne ferme aucune caisse."
+    ])
+  ]);
+}
+
 // src/receipt/documents/day-report.ts
 var LIGNES_MAX_RAPPORT = 60;
 function buildDayReport(data) {
@@ -883,6 +991,7 @@ function buildDayReport(data) {
   DUPLICATE_CHIP,
   FONTS,
   LIGNES_MAX_RAPPORT,
+  buildCashCountReceipt,
   buildCashSessionReceipt,
   buildDayReport,
   buildExpenseReceipt,

@@ -20,6 +20,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/index.ts
 var index_exports = {};
 __export(index_exports, {
+  AUCUN_COMPTAGE: () => AUCUN_COMPTAGE,
   AUCUN_ENTREPOT_CHOISI: () => AUCUN_ENTREPOT_CHOISI,
   CHOIX_JOURNEE_VIDE: () => CHOIX_JOURNEE_VIDE,
   CHOIX_TOUS: () => CHOIX_TOUS,
@@ -40,6 +41,7 @@ __export(index_exports, {
   NATURES_DEPENSE: () => NATURES_DEPENSE,
   NATURE_CHARGE: () => NATURE_CHARGE,
   NNBSP: () => NNBSP,
+  NOTE_REQUISE: () => NOTE_REQUISE,
   PAS_DISPONIBLE_ICI: () => PAS_DISPONIBLE_ICI,
   PERMISSION_GERER_ASSORTIMENT: () => PERMISSION_GERER_ASSORTIMENT,
   PERMISSION_VOIR_TOUT: () => PERMISSION_VOIR_TOUT,
@@ -64,6 +66,7 @@ __export(index_exports, {
   caseVoirToutUtile: () => caseVoirToutUtile,
   casseDeTitre: () => casseDeTitre,
   champsDeLaJournee: () => champsDeLaJournee,
+  choixDentrepotOffert: () => choixDentrepotOffert,
   choixEntrepotRecevable: () => choixEntrepotRecevable,
   cochesInitiales: () => cochesInitiales,
   computeMargin: () => computeMargin,
@@ -74,9 +77,13 @@ __export(index_exports, {
   daysLate: () => daysLate,
   defaultCountryForCurrency: () => defaultCountryForCurrency,
   defautDuPerimetre: () => defautDuPerimetre,
+  devisesEnEcart: () => devisesEnEcart,
   dueDateLabel: () => dueDateLabel,
+  ecartDeComptage: () => ecartDeComptage,
+  ecartsDuComptage: () => ecartsDuComptage,
   effetDeLaNature: () => effetDeLaNature,
   entrepotsActionnables: () => entrepotsActionnables,
+  entrepotsDuComptage: () => entrepotsDuComptage,
   entrepotsGerables: () => entrepotsGerables,
   entrepotsLisibles: () => entrepotsLisibles,
   estBorneParAuteur: () => estBorneParAuteur,
@@ -127,8 +134,10 @@ __export(index_exports, {
   monthLong: () => monthLong,
   monthShort: () => monthShort,
   montrerConversion: () => montrerConversion,
+  motifDeRefus: () => motifDeRefus,
   motifIndisponible: () => motifIndisponible,
   natureAEnvoyer: () => natureAEnvoyer,
+  noteRequise: () => noteRequise,
   packageEquivalent: () => packageEquivalent,
   parametresDeLaJournee: () => parametresDeLaJournee,
   parametresDuChoix: () => parametresDuChoix,
@@ -1125,6 +1134,54 @@ function verifierDatation(lignes, sansDate) {
   return null;
 }
 
+// src/comptage.ts
+function arrondir(montant, decimales) {
+  const facteur = 10 ** decimales;
+  const arrondi = Math.round(montant * facteur) / facteur;
+  return arrondi === 0 ? 0 : arrondi;
+}
+function ecartDeComptage(ligne, decimales) {
+  if (ligne.counted === null || !Number.isFinite(ligne.counted)) {
+    return { ...ligne, counted: null, difference: null, significatif: false };
+  }
+  const difference = arrondir(
+    ligne.counted - ligne.expected,
+    decimales(ligne.currency)
+  );
+  return {
+    ...ligne,
+    difference,
+    // Déjà arrondie à l'unité physique, la différence est un multiple exact de
+    // celle-ci : `MONEY_EPS` n'absorbe donc que le bruit flottant résiduel, et
+    // c'est la tolérance que le comptoir oppose déjà au même couple de
+    // montants. Un seuil écrit ici en dur s'en écarterait un jour.
+    significatif: Math.abs(difference) > MONEY_EPS
+  };
+}
+function ecartsDuComptage(lignes, decimales) {
+  return lignes.map((l) => ecartDeComptage(l, decimales));
+}
+function devisesEnEcart(ecarts) {
+  return ecarts.filter((e) => e.significatif).map((e) => e.currency);
+}
+function noteRequise(ecarts) {
+  return ecarts.some((e) => e.significatif);
+}
+var NOTE_REQUISE = "Une note explicative est obligatoire lorsque le comptage diff\xE8re du solde attendu.";
+var AUCUN_COMPTAGE = "Comptez au moins une devise avant d'enregistrer.";
+function motifDeRefus(ecarts, note) {
+  if (!ecarts.some((e) => e.counted !== null)) return AUCUN_COMPTAGE;
+  if (noteRequise(ecarts) && note.trim() === "") return NOTE_REQUISE;
+  return null;
+}
+function entrepotsDuComptage(affectes, choisi) {
+  if (choisi && affectes.includes(choisi)) return [choisi];
+  return [...affectes];
+}
+function choixDentrepotOffert(affectes) {
+  return affectes.length > 1;
+}
+
 // src/receipt/index.ts
 var receipt_exports = {};
 __export(receipt_exports, {
@@ -1132,6 +1189,7 @@ __export(receipt_exports, {
   DUPLICATE_CHIP: () => DUPLICATE_CHIP,
   FONTS: () => FONTS,
   LIGNES_MAX_RAPPORT: () => LIGNES_MAX_RAPPORT,
+  buildCashCountReceipt: () => buildCashCountReceipt,
   buildCashSessionReceipt: () => buildCashSessionReceipt,
   buildDayReport: () => buildDayReport,
   buildExpenseReceipt: () => buildExpenseReceipt,
@@ -1333,10 +1391,33 @@ var DOCUMENT_IDENTITIES = {
     numberLabel: "Pi\xE8ce n\xB0"
   },
   sale_return: { band: "BON DE RETOUR", prefix: "RET", numberLabel: "Bon n\xB0" },
+  /**
+   * ⚠ LA CLÔTURE SURVIT AU RETRAIT DES CAISSES, ET SEULEMENT POUR ÊTRE RELUE.
+   *   Aucun écran ne la produit plus : `cash_count` l'a remplacée. Mais les
+   *   terminaux en service ont des Z dans leur `print_jobs`, et une
+   *   réimpression repasse par `buildCashSessionReceipt` : retirer le genre
+   *   maintenant rendrait inréimprimable un ticket déjà rangé, c'est-à-dire
+   *   exactement ce qu'un caissier vient chercher quand il a perdu son
+   *   papier. Elle part avec les tables, quand le parc est passé.
+   */
   cash_session: {
     band: "CL\xD4TURE DE CAISSE (Z)",
     prefix: "CZ",
     numberLabel: "Ticket n\xB0"
+  },
+  /**
+   * Le comptage : un constat, pas une clôture.
+   *
+   * Son sous-titre ne dit pas ce qu'il n'est pas, il dit son PÉRIMÈTRE, qui
+   * est la seule chose qu'un lecteur ne devinerait pas : ce papier ne couvre
+   * pas le tiroir entier, mais ce que le compteur y a fait entrer. Deux
+   * comptages du même tiroir par deux vendeurs ne se contredisent donc pas.
+   */
+  cash_count: {
+    band: "COMPTAGE DE CAISSE",
+    sub: "Constat sur les encaissements du compteur",
+    prefix: "CPT",
+    numberLabel: "Comptage n\xB0"
   },
   expense: { band: "RE\xC7U DE D\xC9PENSE", prefix: "DEP", numberLabel: "Re\xE7u n\xB0" },
   // Même numéro que le reçu qui suivra au paiement : c'est la même dépense,
@@ -1824,6 +1905,90 @@ function buildExpenseRequest(data) {
   ]);
 }
 
+// src/receipt/documents/cash-count.ts
+function buildCashCountReceipt(data) {
+  const money = (amount, currency) => formatMoney(amount, currency, data.currencyOverrides);
+  const depots = data.warehouseNames;
+  const info = compact([
+    depots.length === 1 && { label: "D\xE9p\xF4t", value: depots[0] },
+    depots.length > 1 && { label: "D\xE9p\xF4ts", value: depots.join(", ") },
+    depots.length === 0 && { label: "D\xE9p\xF4t", value: "hors d\xE9p\xF4t" }
+  ]);
+  const paiements = data.paymentsSummary ?? [];
+  const currencyBlocks = data.balances.flatMap((line) => {
+    const rows = compact([
+      { label: "Attendu en caisse", value: money(line.expected, line.currency) },
+      line.counted !== null && {
+        label: "Compt\xE9",
+        value: money(line.counted, line.currency),
+        strong: true
+      },
+      // ⚠ NON COMPTÉE N'EST PAS COMPTÉE À ZÉRO. Un tiroir peut n'avoir reçu
+      //   que des francs un jour où personne n'a payé en dollars : écrire
+      //   « Compté 0,00 $ » affirmerait qu'on a regardé et trouvé vide.
+      line.counted === null && { label: "Compt\xE9", value: "non compt\xE9" },
+      line.difference !== null && line.difference !== 0 && {
+        label: line.difference < 0 ? "Manquant" : "Exc\xE9dent",
+        value: money(Math.abs(line.difference), line.currency),
+        strong: true
+      },
+      // Un écart nul ne mérite pas une ligne « Excédent 0,00 » : on le dit en
+      // clair, c'est justement la bonne nouvelle que le responsable cherche.
+      line.difference === 0 && { label: "\xC9cart", value: "aucun" }
+    ]);
+    return [
+      { kind: "space", size: "sm" },
+      { kind: "text", text: line.currency, role: "chip", align: "left" },
+      { kind: "amounts", rows, role: "body" }
+    ];
+  });
+  return compact([
+    ...orgHeaderBlocks(data.chrome),
+    ...identityBlocks(data),
+    ...infoBlocks(data, info, "Compt\xE9 par"),
+    paiements.length > 0 && { kind: "space", size: "sm" },
+    paiements.length > 0 && {
+      kind: "text",
+      text: "Encaissements par moyen",
+      role: "label",
+      align: "left"
+    },
+    paiements.length > 0 && {
+      kind: "amounts",
+      rows: paiements.map((p) => ({ label: p.method, value: p.total })),
+      role: "body"
+    },
+    { kind: "space", size: "sm" },
+    { kind: "rule", weight: "light" },
+    { kind: "text", text: "Comptage par devise", role: "label", align: "left" },
+    ...currencyBlocks,
+    data.notes && { kind: "space", size: "sm" },
+    data.notes && { kind: "rule", weight: "light" },
+    data.notes && {
+      kind: "text",
+      text: "Explication de l'\xE9cart",
+      role: "label",
+      align: "left"
+    },
+    data.notes && {
+      kind: "text",
+      text: data.notes,
+      role: "body",
+      align: "left"
+    },
+    { kind: "space", size: "lg" },
+    { kind: "rule", weight: "hair" },
+    { kind: "text", text: "Compt\xE9 par", role: "legal", align: "left" },
+    { kind: "space", size: "lg" },
+    { kind: "rule", weight: "hair" },
+    { kind: "text", text: "Responsable", role: "legal", align: "left" },
+    ...footerBlocks({ org: data.chrome.org }, [
+      "Constat de caisse, \xE0 conserver.",
+      "Il n'ouvre ni ne ferme aucune caisse."
+    ])
+  ]);
+}
+
 // src/receipt/documents/day-report.ts
 var LIGNES_MAX_RAPPORT = 60;
 function buildDayReport(data) {
@@ -2205,7 +2370,6 @@ function buildSalePayload(input) {
     changeCurrency,
     globalDiscountAmount = 0,
     tenders,
-    register,
     warehouse,
     customer,
     isCredit = false,
@@ -2249,7 +2413,6 @@ function buildSalePayload(input) {
   const { total, globalDiscount } = basketTotals({ lines: lines2, globalDiscountAmount });
   const discount = loyaltyDiscount(total, loyaltyToUse, loyaltyProgram);
   return {
-    register,
     ...warehouse ? { warehouse } : {},
     ...customer ? { customer } : {},
     sale_type: isCredit ? "credit" : "retail",
@@ -2674,6 +2837,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  AUCUN_COMPTAGE,
   AUCUN_ENTREPOT_CHOISI,
   CHOIX_JOURNEE_VIDE,
   CHOIX_TOUS,
@@ -2694,6 +2858,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   NATURES_DEPENSE,
   NATURE_CHARGE,
   NNBSP,
+  NOTE_REQUISE,
   PAS_DISPONIBLE_ICI,
   PERMISSION_GERER_ASSORTIMENT,
   PERMISSION_VOIR_TOUT,
@@ -2718,6 +2883,7 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   caseVoirToutUtile,
   casseDeTitre,
   champsDeLaJournee,
+  choixDentrepotOffert,
   choixEntrepotRecevable,
   cochesInitiales,
   computeMargin,
@@ -2728,9 +2894,13 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   daysLate,
   defaultCountryForCurrency,
   defautDuPerimetre,
+  devisesEnEcart,
   dueDateLabel,
+  ecartDeComptage,
+  ecartsDuComptage,
   effetDeLaNature,
   entrepotsActionnables,
+  entrepotsDuComptage,
   entrepotsGerables,
   entrepotsLisibles,
   estBorneParAuteur,
@@ -2781,8 +2951,10 @@ function libelleDuTaux(deviseRecue, deviseFacture, convertirArrondi, argent) {
   monthLong,
   monthShort,
   montrerConversion,
+  motifDeRefus,
   motifIndisponible,
   natureAEnvoyer,
+  noteRequise,
   packageEquivalent,
   parametresDeLaJournee,
   parametresDuChoix,

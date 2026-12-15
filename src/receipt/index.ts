@@ -70,6 +70,12 @@ export {
 } from "./documents/cash-session";
 
 export {
+  buildCashCountReceipt,
+  type CashCountReceiptData,
+  type CashCountCurrencyLine,
+} from "./documents/cash-count";
+
+export {
   buildDayReport,
   LIGNES_MAX_RAPPORT,
   type DayReportData,

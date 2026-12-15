@@ -622,7 +622,25 @@ interface SalePayloadInput {
     changeCurrency?: string | null;
     globalDiscountAmount?: number;
     tenders: SaleTender[];
-    register: string;
+    /**
+     * L'entrepôt de la vente : ce qui la rattache, depuis que la caisse n'existe
+     * plus.
+     *
+     * ┌──────────────────────────────────────────────────────────────────────┐
+     * │ `register` A QUITTÉ CE CORPS.                                        │
+     * │                                                                      │
+     * │ C'est par la caisse qu'une vente trouvait son dépôt, donc le stock    │
+     * │ qu'elle sort et le périmètre de ceux qui la liront. Vendre ne demande │
+     * │ plus d'ouvrir quoi que ce soit : l'entrepôt vient du VENDEUR, et il   │
+     * │ voyage ici.                                                          │
+     * └──────────────────────────────────────────────────────────────────────┘
+     *
+     * ⚠ IL RESTE FACULTATIF, ET LE SERVEUR TRANCHE. Un vendeur affecté à un
+     *   seul dépôt n'a rien à choisir, et le serveur le pose pour lui ; un
+     *   vendeur sans aucune affectation se voit refuser sa vente, nommément.
+     *   Le rendre obligatoire ici ferait inventer une valeur à l'écran, qui est
+     *   la seule surface à ne pas savoir laquelle.
+     */
     warehouse?: string | null;
     customer?: string | null;
     /** Vente portée au compte du client : le reliquat devient une dette. */
@@ -653,7 +671,6 @@ interface SalePaymentPayload {
     reference?: string;
 }
 interface SalePayload {
-    register: string;
     warehouse?: string;
     customer?: string;
     sale_type: "retail" | "credit";

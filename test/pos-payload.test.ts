@@ -40,7 +40,6 @@ const gros = {
 const base = {
   currencies: table,
   invoiceCurrency: "CDF",
-  register: "r1",
   tenders: [{ method: "m1", currency: "CDF", amount: "15000" }],
 };
 
@@ -51,6 +50,25 @@ describe("Corps de la vente", () => {
     // Aucun total n'est transmis : le serveur totalise.
     expect(Object.keys(p)).not.toContain("total");
     expect(Object.keys(p)).not.toContain("subtotal");
+  });
+
+  /**
+   * ⚠ CE TEST NE PEUT PAS ÊTRE REMPLACÉ PAR LE TYPE, et c'est pourquoi il
+   *   existe : `tsconfig.json` n'inclut que `src`, donc un `register` laissé
+   *   dans un appel de test ne lève rien, et vitest transpile sans vérifier.
+   *   C'est exactement ainsi que le champ a survécu, ignoré en silence, le
+   *   jour où il a été retiré de `SalePayloadInput`.
+   */
+  it("ne porte plus de caisse : c'est l'entrepôt qui rattache la vente", () => {
+    const p = buildSalePayload({ ...base, lines: [detail], warehouse: "w1" });
+    expect(Object.keys(p)).not.toContain("register");
+    expect(p.warehouse).toBe("w1");
+
+    // Et sans entrepôt, la clé est ABSENTE plutôt que nulle : le serveur le
+    // pose depuis l'affectation du vendeur, ou refuse nommément.
+    const sans = buildSalePayload({ ...base, lines: [detail] });
+    expect(Object.keys(sans)).not.toContain("warehouse");
+    expect(Object.keys(sans)).not.toContain("register");
   });
 
   it("décrit une ligne au conditionnement par ses deux compteurs, pas par leur somme", () => {

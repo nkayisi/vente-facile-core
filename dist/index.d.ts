@@ -1,5 +1,5 @@
-export { C as ChannelAvailability, a as CurrencyFallback, b as CurrencyInfo, c as CurrencyTable, M as MAX_QUANTITY, d as MIN_QUANTITY, e as MONEY_EPS, f as MoneyHelpers, O as OrganizationCurrency, g as OrganizationCurrencyLike, P as PackagedProductLike, h as Packaging, Q as QUANTITY_DECIMALS, i as QUANTITY_INTEGER_DIGITS, S as StockCounters, j as availableBase, k as availableSplit, l as createCurrencyTable, m as createMoneyHelpers, n as formatPackaged, o as formatPackagedDifference, p as formatPackagedSplit, q as formatQuantity, r as formatUnitQuantity, s as getPackaging, t as pos, u as r2, v as remainingChannels, w as roundQuantity, x as splitPackaged, y as toBaseQuantity } from './index-CKyrFyUO.js';
-export { i as receipt } from './index-tCdb6whH.js';
+export { C as ChannelAvailability, a as CurrencyFallback, b as CurrencyInfo, c as CurrencyTable, M as MAX_QUANTITY, d as MIN_QUANTITY, e as MONEY_EPS, f as MoneyHelpers, O as OrganizationCurrency, g as OrganizationCurrencyLike, P as PackagedProductLike, h as Packaging, Q as QUANTITY_DECIMALS, i as QUANTITY_INTEGER_DIGITS, S as StockCounters, j as availableBase, k as availableSplit, l as createCurrencyTable, m as createMoneyHelpers, n as formatPackaged, o as formatPackagedDifference, p as formatPackagedSplit, q as formatQuantity, r as formatUnitQuantity, s as getPackaging, t as pos, u as r2, v as remainingChannels, w as roundQuantity, x as splitPackaged, y as toBaseQuantity } from './index-BSYJvgIJ.js';
+export { i as receipt } from './index-CtCQYWWO.js';
 
 /**
  * Formatage français, sans `Intl`.
@@ -990,4 +990,104 @@ interface LigneDatation {
  */
 declare function verifierDatation(lignes: LigneDatation[], sansDate: number): string | null;
 
-export { AUCUN_ENTREPOT_CHOISI, CHOIX_JOURNEE_VIDE, CHOIX_TOUS, type ChampsJournee, type ChoixJournee, type Conversion, type CountryOption, type CurrencyOption, DEFAULT_COUNTRY, type DefautPerimetre, ETATS_PEREMPTION, type EntrepotDuMembre, type EtatPeremption, FENETRE_PAR_DEFAUT, LIBELLES_CASES_PERIMETRE, LIBELLES_ETAT_PEREMPTION, LIBELLES_VERROU_PERIMETRE, LIBELLE_TOUS_ENTREPOTS, LIBELLE_TOUS_UTILISATEURS, LIBELLE_TOUTE_L_EQUIPE, type LectureNombre, type LigneDatation, MESSAGE_DATE_PASSEE, MESSAGE_DATE_REQUISE, type ManageableRole, type Margin, type MembrePerimetre, type MotifRefus, type MotifVerrouPerimetre, NATURES_DEPENSE, NATURE_CHARGE, NNBSP, type NatureDepense, type NaturePerimetre, PAS_DISPONIBLE_ICI, PERMISSION_GERER_ASSORTIMENT, PERMISSION_VOIR_TOUT, PORTEE_MOI, type PorteeJournee, ROLE_HIERARCHY, ROLE_LABELS, type RefusDeDate, type Role, SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, type UserPermissions, afficheFiltreEntrepot, afficheFiltreUtilisateur, afficheFiltresDeLaJournee, afficheFiltresPerimetre, basculerEntrepot, basculerTout, blendedUnitCost, canManageRole, caseConsulterTousUtile, caseVoirToutUtile, casseDeTitre, champsDeLaJournee, choixEntrepotRecevable, cochesInitiales, computeMargin, convertirSaisie, dateFrDuJour, daysLate, defaultCountryForCurrency, defautDuPerimetre, dueDateLabel, effetDeLaNature, entrepotsActionnables, entrepotsGerables, entrepotsLisibles, estBorneParAuteur, estUneCharge, etatPeremption, exigerDatePeremption, formatDate, formatDateFr, formatDateTime, formatDateTimeFr, formatDecimal, formatFixedFr, formatNumber, formatNumberFr, formatPercent, formatPrice, formatPriceValue, formatTimeFr, getCountryByValue, getCurrencyByCode, getCurrencyName, getCurrencySymbol, getDefaultCurrency, hasAllPermissions, hasAnyPermission, hasPermission, isAtLeastRole, isOverdue, isRole, joursRestants, libelleDeLaPortee, libelleDefautEntrepot, libelleDefautUtilisateur, libelleEntrepotVide, libelleNature, libelleToutSelectionner, libelleUtilisateurVide, lireNature, lireNombre, litTousLesEntrepots, membreDepuisPermissions, monthLong, monthShort, montrerConversion, motifIndisponible, natureAEnvoyer, packageEquivalent, parametresDeLaJournee, parametresDuChoix, peutGererAssortiment, peutGererIci, phraseJoursRestants, pluralizeUnit, porteeDeLaJournee, proposeSoiMeme, proposeTousLesEntrepots, proposeTousLesUtilisateurs, proposeTouteLEquipe, proposerCreation, rangDuJour, retailEquivalent, setDefaultCurrency, toutCoche, verifierDatation, verrouEntrepot, verrouUtilisateur, weekdayLong };
+/**
+ * Le comptage de caisse : ce qui remplace la clôture Z.
+ *
+ * ┌──────────────────────────────────────────────────────────────────────────┐
+ * │ COMPTER N'EST PLUS FERMER.                                               │
+ * │                                                                          │
+ * │ Le Z fermait une session : on ne pouvait compter qu'en cessant de        │
+ * │ vendre, et seulement si l'on avait ouvert une caisse le matin. Un        │
+ * │ comptage est désormais un geste autonome et daté, qu'on fait quand on    │
+ * │ veut et autant de fois qu'on veut. Il n'ouvre ni ne ferme rien.          │
+ * └──────────────────────────────────────────────────────────────────────────┘
+ *
+ * ⚠ IL N'ÉCRIT RIEN EN CAISSE DE LUI-MÊME. Constater un écart et l'inscrire
+ *   sont deux gestes, le second confirmé et motivé : aligner la trésorerie sur
+ *   un comptage fait à la légère réécrirait le bilan sans que le marchand
+ *   puisse s'y opposer.
+ *
+ * Les trois surfaces lisent ce module : le serveur pour refuser, les deux
+ * clients pour fermer leur bouton et nommer le motif. Un seuil ou une phrase
+ * écrits trois fois feraient constater trois écarts différents sur un même
+ * tiroir.
+ */
+/** Ce qu'une personne a compté dans une devise, face à ce que le livre annonce. */
+interface LigneComptage {
+    currency: string;
+    /** Le solde du livre de caisse pour cette devise, calculé par le serveur. */
+    expected: number;
+    /** Ce qu'il y a dans le tiroir. `null` tant que rien n'est saisi. */
+    counted: number | null;
+}
+/** Une devise comptée, avec son écart jugé. */
+interface EcartDeComptage extends LigneComptage {
+    /**
+     * `counted - expected`, arrondi aux décimales PHYSIQUES de la devise.
+     *
+     * ⚠ L'arrondi n'est pas cosmétique : c'est ce montant qui s'inscrira en
+     *   caisse si le marchand le demande, et un mouvement de 0,004 $ n'existe
+     *   pas. `null` tant que la devise n'est pas comptée.
+     */
+    difference: number | null;
+    /** Vrai dès que l'écart est un vrai écart, et non du bruit flottant. */
+    significatif: boolean;
+}
+/**
+ * Les décimales physiques d'une devise : le CDF en a zéro, l'USD deux.
+ *
+ * C'est `decimalsOf` de `CurrencyTable` et de `MoneyHelpers`, que les trois
+ * surfaces ont déjà sous la main. Le module ne construit pas sa propre table :
+ * une seconde source de décimales ferait arrondir deux fois différemment.
+ */
+type Decimales = (code: string) => number;
+/** Juge une devise : son écart, et s'il compte. */
+declare function ecartDeComptage(ligne: LigneComptage, decimales: Decimales): EcartDeComptage;
+/** Juge chaque devise d'un comptage. */
+declare function ecartsDuComptage(lignes: readonly LigneComptage[], decimales: Decimales): EcartDeComptage[];
+/** Les devises dont l'écart appelle une explication. */
+declare function devisesEnEcart(ecarts: readonly EcartDeComptage[]): string[];
+/**
+ * Une note est obligatoire dès qu'UNE devise présente un écart.
+ *
+ * La règle du Z, reprise telle quelle : un tiroir qui ne tombe pas juste est un
+ * fait qui se constate par écrit, sans quoi personne ne saura demain pourquoi
+ * il manquait de l'argent.
+ */
+declare function noteRequise(ecarts: readonly EcartDeComptage[]): boolean;
+/** La phrase du serveur, mot pour mot : le marchand lit déjà celle-là. */
+declare const NOTE_REQUISE = "Une note explicative est obligatoire lorsque le comptage diff\u00E8re du solde attendu.";
+/** Rien à enregistrer tant qu'aucune devise n'est comptée. */
+declare const AUCUN_COMPTAGE = "Comptez au moins une devise avant d'enregistrer.";
+/**
+ * Ce qui retient l'enregistrement, ou `null` quand rien ne le retient.
+ *
+ * ⚠ UNE DEVISE NON COMPTÉE N'EST PAS UN REFUS, et c'est délibéré : un tiroir
+ *   peut ne contenir que des francs un jour où personne n'a payé en dollars.
+ *   Exiger les deux ferait saisir un zéro qui AFFIRME un tiroir vide, alors
+ *   qu'on ne l'a pas regardé. Ce qu'on refuse, c'est un comptage qui ne
+ *   compte rien.
+ */
+declare function motifDeRefus(ecarts: readonly EcartDeComptage[], note: string): string | null;
+/**
+ * Les entrepôts sur lesquels porte un comptage.
+ *
+ * ┌──────────────────────────────────────────────────────────────────────────┐
+ * │ CHACUN COMPTE CE QU'IL A FAIT ENTRER, DANS LE DÉPÔT QU'IL SERT.         │
+ * │                                                                          │
+ * │ L'attendu se lit sur les mouvements dont la personne est l'AUTEUR, et    │
+ * │ seulement dans ses entrepôts. Affectée à un seul dépôt, elle n'a rien à  │
+ * │ choisir ; affectée à plusieurs, elle désigne celui qu'elle compte, ou    │
+ * │ les compte tous à la fois.                                              │
+ * └──────────────────────────────────────────────────────────────────────────┘
+ *
+ * ⚠ UN CHOIX HORS DE SES ENTREPÔTS EST ÉCARTÉ, jamais honoré : un identifiant
+ *   resté dans l'état d'un écran après un changement d'affectation ferait
+ *   sinon compter sur un dépôt qu'on ne sert plus, et l'écart porterait sur
+ *   l'argent de quelqu'un d'autre.
+ */
+declare function entrepotsDuComptage(affectes: readonly string[], choisi?: string | null): string[];
+/** Y a-t-il un choix à offrir ? Un dépôt unique n'en est pas un. */
+declare function choixDentrepotOffert(affectes: readonly string[]): boolean;
+
+export { AUCUN_COMPTAGE, AUCUN_ENTREPOT_CHOISI, CHOIX_JOURNEE_VIDE, CHOIX_TOUS, type ChampsJournee, type ChoixJournee, type Conversion, type CountryOption, type CurrencyOption, DEFAULT_COUNTRY, type Decimales, type DefautPerimetre, ETATS_PEREMPTION, type EcartDeComptage, type EntrepotDuMembre, type EtatPeremption, FENETRE_PAR_DEFAUT, LIBELLES_CASES_PERIMETRE, LIBELLES_ETAT_PEREMPTION, LIBELLES_VERROU_PERIMETRE, LIBELLE_TOUS_ENTREPOTS, LIBELLE_TOUS_UTILISATEURS, LIBELLE_TOUTE_L_EQUIPE, type LectureNombre, type LigneComptage, type LigneDatation, MESSAGE_DATE_PASSEE, MESSAGE_DATE_REQUISE, type ManageableRole, type Margin, type MembrePerimetre, type MotifRefus, type MotifVerrouPerimetre, NATURES_DEPENSE, NATURE_CHARGE, NNBSP, NOTE_REQUISE, type NatureDepense, type NaturePerimetre, PAS_DISPONIBLE_ICI, PERMISSION_GERER_ASSORTIMENT, PERMISSION_VOIR_TOUT, PORTEE_MOI, type PorteeJournee, ROLE_HIERARCHY, ROLE_LABELS, type RefusDeDate, type Role, SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, type UserPermissions, afficheFiltreEntrepot, afficheFiltreUtilisateur, afficheFiltresDeLaJournee, afficheFiltresPerimetre, basculerEntrepot, basculerTout, blendedUnitCost, canManageRole, caseConsulterTousUtile, caseVoirToutUtile, casseDeTitre, champsDeLaJournee, choixDentrepotOffert, choixEntrepotRecevable, cochesInitiales, computeMargin, convertirSaisie, dateFrDuJour, daysLate, defaultCountryForCurrency, defautDuPerimetre, devisesEnEcart, dueDateLabel, ecartDeComptage, ecartsDuComptage, effetDeLaNature, entrepotsActionnables, entrepotsDuComptage, entrepotsGerables, entrepotsLisibles, estBorneParAuteur, estUneCharge, etatPeremption, exigerDatePeremption, formatDate, formatDateFr, formatDateTime, formatDateTimeFr, formatDecimal, formatFixedFr, formatNumber, formatNumberFr, formatPercent, formatPrice, formatPriceValue, formatTimeFr, getCountryByValue, getCurrencyByCode, getCurrencyName, getCurrencySymbol, getDefaultCurrency, hasAllPermissions, hasAnyPermission, hasPermission, isAtLeastRole, isOverdue, isRole, joursRestants, libelleDeLaPortee, libelleDefautEntrepot, libelleDefautUtilisateur, libelleEntrepotVide, libelleNature, libelleToutSelectionner, libelleUtilisateurVide, lireNature, lireNombre, litTousLesEntrepots, membreDepuisPermissions, monthLong, monthShort, montrerConversion, motifDeRefus, motifIndisponible, natureAEnvoyer, noteRequise, packageEquivalent, parametresDeLaJournee, parametresDuChoix, peutGererAssortiment, peutGererIci, phraseJoursRestants, pluralizeUnit, porteeDeLaJournee, proposeSoiMeme, proposeTousLesEntrepots, proposeTousLesUtilisateurs, proposeTouteLEquipe, proposerCreation, rangDuJour, retailEquivalent, setDefaultCurrency, toutCoche, verifierDatation, verrouEntrepot, verrouUtilisateur, weekdayLong };

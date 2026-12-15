@@ -598,7 +598,6 @@ function buildSalePayload(input) {
     changeCurrency,
     globalDiscountAmount = 0,
     tenders,
-    register,
     warehouse,
     customer,
     isCredit = false,
@@ -642,7 +641,6 @@ function buildSalePayload(input) {
   const { total, globalDiscount } = basketTotals({ lines, globalDiscountAmount });
   const discount = loyaltyDiscount(total, loyaltyToUse, loyaltyProgram);
   return {
-    register,
     ...warehouse ? { warehouse } : {},
     ...customer ? { customer } : {},
     sale_type: isCredit ? "credit" : "retail",
@@ -1198,4 +1196,4 @@ export {
   libelleDuTaux,
   pos_exports
 };
-//# sourceMappingURL=chunk-OKTDZ6H6.js.map
+//# sourceMappingURL=chunk-MBYRXVCV.js.map

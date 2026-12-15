@@ -28,6 +28,7 @@ export * from "./journee";
 export * from "./natures-depense";
 export * from "./assortiment";
 export * from "./peremption";
+export * from "./comptage";
 
 export * as receipt from "./receipt/index";
 
