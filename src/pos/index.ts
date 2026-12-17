@@ -14,4 +14,5 @@ export * from "./quantite-initiale";
 export * from "./douchette";
 export * from "./affichage-devise";
 export * from "./carte";
+export * from "./entrepot-de-vente";
 export * from "./encaissement-affichage";

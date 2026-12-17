@@ -2083,6 +2083,7 @@ __export(pos_exports, {
   ECART_MAX_MS: () => ECART_MAX_MS,
   LONGUEUR_MIN: () => LONGUEUR_MIN,
   MONEY_EPS: () => MONEY_EPS,
+  PHRASES_COMPTOIR_FERME: () => PHRASES_COMPTOIR_FERME,
   addableBase: () => addableBase,
   addableChannels: () => addableChannels,
   addableLoose: () => addableLoose,
@@ -2093,7 +2094,9 @@ __export(pos_exports, {
   cagnotteVersPrincipale: () => cagnotteVersPrincipale,
   canalParDefaut: () => canalParDefaut,
   candidatsDuScan: () => candidatsDuScan,
+  choixOffert: () => choixOffert,
   createCurrencyTable: () => createCurrencyTable,
+  depotAServir: () => depotAServir,
   deviseEquivalente: () => deviseEquivalente,
   deviseNonActive: () => deviseNonActive,
   devisesAffichables: () => devisesAffichables,
@@ -2118,6 +2121,7 @@ __export(pos_exports, {
   monnaieARendre: () => monnaieARendre,
   montantApresBasculeDevise: () => montantApresBasculeDevise,
   montantExigible: () => montantExigible,
+  motifComptoirFerme: () => motifComptoirFerme,
   motifDuVerrou: () => motifDuVerrou,
   motifIndisponibleAuComptoir: () => motifIndisponibleAuComptoir,
   motifPerime: () => motifPerime,
@@ -2743,6 +2747,25 @@ function lieuDeLArticle(article, entrepot) {
   const parts = [...emplacements, entrepot?.trim()].filter(Boolean);
   return parts.length > 0 ? parts.join(" \xB7 ") : "-";
 }
+
+// src/pos/entrepot-de-vente.ts
+function depotAServir(actionnables, retenu) {
+  if (actionnables.length === 0) return null;
+  const memorise = retenu ? actionnables.find((d) => d.id === retenu) : void 0;
+  if (memorise) return memorise;
+  return actionnables.length === 1 ? actionnables[0] : null;
+}
+function choixOffert(actionnables) {
+  return actionnables.length > 1;
+}
+function motifComptoirFerme(actionnables, depot) {
+  if (actionnables.length === 0) return "aucun-entrepot";
+  return depot ? null : "entrepot-a-choisir";
+}
+var PHRASES_COMPTOIR_FERME = {
+  "aucun-entrepot": "Aucun entrep\xF4t ne vous est affect\xE9 : demandez \xE0 votre g\xE9rant de vous en affecter un pour pouvoir vendre.",
+  "entrepot-a-choisir": "Choisissez l'entrep\xF4t que vous servez pour commencer \xE0 vendre."
+};
 
 // src/pos/encaissement-affichage.ts
 function montantExigible(e) {

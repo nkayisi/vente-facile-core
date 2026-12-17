@@ -48,7 +48,7 @@ import {
   splitPackaged,
   toBaseQuantity,
   weekdayLong
-} from "./chunk-MBYRXVCV.js";
+} from "./chunk-RH3S5POL.js";
 import {
   pluralizeUnit
 } from "./chunk-B5W4KJNN.js";
